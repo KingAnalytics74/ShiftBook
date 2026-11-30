@@ -74,7 +74,7 @@ The Claude-hosted pilot can't restrict a document to two people, so it has profi
 - Each shift can hold `type`, `start`, `end` (HH:MM; a finish at or before the start is the next day) and `rate` (its own £/hr, for example nights or weekends).
 - `periodStartDay` can be 1 to 31; in a shorter month the period starts on that month's last day.
 - Pay (core/pay.js): (paid hours − break) × (shift rate or usual rate) + sleep-in rate if a sleep-in.
-- Rest (core/restCheck.js): amber when there are under 11 hours between the end of one shift and the start of the next.
+- Rest (core/restCheck.js): amber when there are under 12 hours between (legal minimum 11; the reason says which) the end of one shift and the start of the next.
 - All of this lives in the user's own `documents` rows; no database change was needed.
 
 ## Holiday (added 20 Nov 2026)
