@@ -6,7 +6,7 @@ const APP = "https://shiftbuck.com/app/";
 const steps: [string, string][] = [
   ["Log your first shift", "Pick the shift, type the times, and Shiftbuck works out what you should be paid. Add a sleep-in or waking night straight after if you did one."],
   ["Check your payslip", "When payday comes, compare what you were paid with what your shifts add up to, and see your take-home after tax."],
-  ["Watch your rest", "Shiftbuck warns you when there's less than 11 hours between shifts, or you've worked over 48 hours in 7 days."],
+  ["Watch your rest", "Shiftbuck warns you when there's less than 12 hours between shifts, or you've worked over 48 hours in 7 days."],
   ["Plan your money", "Set a budget and keep track of your spending and savings."],
 ];
 
