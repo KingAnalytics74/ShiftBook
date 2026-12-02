@@ -213,8 +213,7 @@ a{color:inherit}
 @media (max-width:1080px){.grid{grid-template-columns:repeat(2,1fr)}.hero-in{grid-template-columns:1fr 340px}}
 @media (max-width:900px){
   :root{--s:.64}
-  .links{display:none!important}
-  .nav .btn.sm{margin-left:auto}
+  .menu{display:inline-flex;margin-left:0}
   .links{position:absolute;left:0;right:0;top:68px;background:var(--deep-2);flex-direction:column;align-items:stretch;gap:0;margin:0;padding:8px 20px 16px;border-bottom:3px solid var(--amber);display:none}
   .links.open{display:flex}
   .links a{padding:14px 0;border-bottom:1px solid rgba(255,255,255,.12)}
