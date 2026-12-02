@@ -1,0 +1,73 @@
+/* Shiftbuck content pages: care workers, warehouse, guides, about and the legal notices. */
+body{margin:0;background:#EDF7FC}
+.skip{position:absolute;left:-9999px}.skip:focus{left:12px;top:12px;z-index:9;background:#fff;color:#1B1D4E;padding:10px 14px;border-radius:10px}
+a{color:#3E4095}
+a:hover{color:#2D2F78}
+.pg{font-family:Figtree,system-ui,sans-serif;color:#1B1D4E;font-size:18px;line-height:1.65;background:#EDF7FC}
+.pg h1,.pg h2,.pg h3{font-family:Poppins,system-ui,sans-serif;letter-spacing:-.01em;margin:0}
+.wrap{max-width:1160px;margin:0 auto;padding:0 20px}
+.nar{max-width:760px;margin:0 auto;padding:0 20px}
+.nav a{color:#1B1D4E;text-decoration:none;font-weight:600;font-size:16px}
+.nav a:hover{color:#3E4095}
+.btn{display:inline-flex;align-items:center;min-height:48px;padding:0 24px;border-radius:999px;background:#0098DA;color:#1B1D4E;font-family:'Bricolage Grotesque',system-ui,sans-serif;font-weight:700;font-size:17px;text-decoration:none}
+.btn:hover{background:#4FC3F0;color:#1B1D4E}
+.prose h2{font-size:30px;line-height:1.2;margin:48px 0 14px}
+body.privacy .prose h2{font-size:26px;line-height:1.25;margin:40px 0 12px}
+body.terms .prose h2{font-size:26px;line-height:1.25;margin:40px 0 12px}
+body.cookies .prose h2{font-size:26px;line-height:1.25;margin:40px 0 12px}
+.prose h3{font-size:21px;line-height:1.3;margin:28px 0 8px}
+.prose p{margin:0 0 16px}
+.prose ul,.prose ol{margin:0 0 16px;padding-left:24px}
+.prose li{margin:0 0 8px}
+.note{background:#FFFFFF;border:1px solid #C9E3F0;border-radius:16px;padding:20px 24px;margin:24px 0}
+.faq details{background:#FFFFFF;border:1px solid #C9E3F0;border-radius:14px;padding:16px 20px;margin:0 0 10px}
+.faq summary{font-weight:700;cursor:pointer}
+.faq details p{margin:10px 0 0}
+.rel a{display:block;background:#FFFFFF;border:1px solid #C9E3F0;border-radius:16px;padding:20px;text-decoration:none;color:#1B1D4E}
+.rel a:hover{border-color:#0098DA;color:#1B1D4E}
+.foot a{color:#D5EEF8;text-decoration:none}
+.foot a:hover{color:#FFFFFF}
+.tbl{width:100%;border-collapse:collapse;background:#FFFFFF;border:1px solid #C9E3F0;font-size:16px}
+.tbl th,.tbl td{text-align:left;padding:12px 14px;border-bottom:1px solid #C9E3F0;vertical-align:top}
+.tbl th{background:#D5EEF8;font-weight:700}
+.prose ul{margin:0 0 16px;padding-left:24px}
+.review{background:#FCEBEE;border:1px solid #E7A9B4;border-radius:12px;padding:12px 16px;font-size:15px;color:#7A1426}
+
+/* Spacing, colour and layout for each block of the pages */
+.pg .u1{background:#EDF7FC;border-bottom:1px solid #C9E3F0}
+.pg .u2{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;padding-top:16px;padding-bottom:16px}
+.pg .u3{font-family:Poppins, sans-serif;font-weight:800;font-size:26px;color:#3E4095;text-decoration:none}
+.pg .u4{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px}
+.pg .u5{color:#3E4095;text-decoration:underline}
+.pg .u6{min-height:44px;padding:0 20px}
+.pg .u7{background:#3E4095;color:#FFFFFF}
+.pg .u8{padding-top:56px;padding-bottom:64px}
+.pg .u9{margin:0 0 18px;font-size:15px;color:#D5EEF8}
+.pg .u10{color:#D5EEF8}
+.pg .u11{font-size:clamp(36px, 5vw, 58px);line-height:1.08;max-width:820px}
+.pg .u12{margin:20px 0 0;font-size:20px;max-width:640px;color:#E3E4F5}
+.pg .u13{margin-top:32px;display:flex;flex-wrap:wrap;gap:12px}
+.pg .u14{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:999px;border:2px solid #D5EEF8;color:#FFFFFF;text-decoration:none;font-weight:700}
+.pg .u15{padding-top:16px;padding-bottom:64px}
+.pg .u16{margin:0}
+.pg .u17{background:#D5EEF8}
+.pg .u18{padding-top:56px;padding-bottom:56px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px}
+.pg .u19{max-width:600px}
+.pg .u20{font-size:32px;line-height:1.2}
+.pg .u21{margin:8px 0 0}
+.pg .u22{font-size:26px;margin-bottom:20px}
+.pg .u23{display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:16px}
+.pg .u24{color:#55587F}
+.pg .u25{background:#1B1D4E;color:#D5EEF8}
+.pg .u26{padding-top:48px;padding-bottom:40px;display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:28px;font-size:16px}
+.pg .u27{margin:0;font-family:Poppins, sans-serif;font-weight:800;font-size:22px;color:#FFFFFF}
+.pg .u28{display:flex;flex-direction:column;gap:8px}
+.pg .u29{margin:0;font-weight:700;color:#FFFFFF}
+.pg .u30{padding-bottom:32px;font-size:14px}
+.pg .u31{margin-top:16px}
+.pg .u32{font-weight:700}
+.pg .u33{padding-top:48px;padding-bottom:48px}
+.pg .u34{margin:0 0 14px;font-size:15px;color:#D5EEF8}
+.pg .u35{font-size:clamp(34px, 4.5vw, 50px);line-height:1.1}
+.pg .u36{margin:12px 0 0;color:#E3E4F5}
+.pg .u37{padding-top:32px;padding-bottom:64px}
