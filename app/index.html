@@ -124,6 +124,24 @@
         <path d="M8.5 11h.01M12 11h.01M15.5 11h.01" />
       </svg><span>Community</span><span class="tabsoon">Soon</span></button>
       </nav>
+      <!-- Wide screens only: the rest of the app, so the side menu isn't a column of empty space -->
+      <nav class="sidemore" aria-label="Your work">
+        <button type="button" class="sidelog" data-go="log"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Log a shift</span></button>
+        <p class="sidelbl">Your work</p>
+        <button type="button" class="sidelink" data-go="holiday"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18M6 20c0-6 2.7-10 6-12M12 8c3.3 2 6 6 6 12"/><circle cx="12" cy="5" r="2"/></svg><span>Holiday<small id="sideHol"></small></span></button>
+        <button type="button" class="sidelink" data-gopane="sheet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Timesheet</span></button>
+        <button type="button" class="sidelink" data-gopane="takehome"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg><span>Payslip check</span></button>
+        <button type="button" class="sidelink" data-go="profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Your work and pay</span></button>
+      </nav>
+      <div class="sidefoot">
+        <div class="sidesup" id="sideSup" hidden>
+          <b id="sideSupHead">Shiftbuck is free</b>
+          <span id="sideSupTxt">No adverts, no selling your data. People who use it keep it going.</span>
+          <button type="button" class="btn" data-support>Support Shiftbuck</button>
+        </div>
+        <button type="button" class="sidelink sidesupmini" data-support id="sideSupMini" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>Support Shiftbuck<small id="sideSupMiniTxt"></small></span></button>
+        <button type="button" class="sidelink" data-contact><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg><span>Message the team</span></button>
+      </div>
     </header>
 
     <!-- SIGN IN: phone or email code, email and password, Google or Apple (src/auth.js) -->
@@ -732,6 +750,12 @@
           </form>
         </details>
         <div class="actions"><button type="button" class="btn secondary" id="signOutBtn" data-signout>Sign out</button></div>
+      </div>
+      <div class="card supcard" id="supCard" hidden>
+        <h2>Support Shiftbuck</h2>
+        <p class="supline" id="supCardTxt">Shiftbuck is free, with no adverts and no selling your data. If it helps you, a one-off payment of any amount keeps it going.</p>
+        <div class="actions"><button type="button" class="btn" data-support>Support Shiftbuck</button></div>
+        <p class="hint" style="margin:10px 0 0">A payment to WesByte Systems, who make Shiftbuck. It isn't a charity donation, so Gift Aid doesn't apply.</p>
       </div>
       <div class="card" id="helpCard">
         <h2>Help and contact</h2>
@@ -1376,6 +1400,23 @@
         <path d="M8.5 11h.01M12 11h.01M15.5 11h.01" />
       </svg>Community<span class="tabsoon">Soon</span></button>
   </nav>
+  <!-- Support Shiftbuck: at the end of a pay period, or after a payslip check (app.js, "support Shiftbuck") -->
+  <dialog class="supdlg" id="supDlg" aria-labelledby="supTitle">
+    <form method="dialog" class="supin">
+      <p class="supkick" id="supKick"></p>
+      <div class="supfig" id="supFig" hidden></div>
+      <h2 id="supTitle" tabindex="-1" autofocus></h2>
+      <p class="suptxt" id="supTxt"></p>
+      <ul class="supfacts" id="supFacts"></ul>
+      <p class="supask">Shiftbuck is free, with no adverts and no selling your data. If it helped, a one-off payment of any amount keeps it going.</p>
+      <div class="supacts">
+        <button type="button" class="btn" data-support data-from="prompt">Support Shiftbuck</button>
+        <button class="btn secondary" value="later">Not now</button>
+      </div>
+      <button class="linkbtn supnever" value="never">Don't ask me again</button>
+      <p class="hint supfine">Opens a secure payment page from WesByte Systems, who make Shiftbuck. It isn't a charity donation.</p>
+    </form>
+  </dialog>
   <div class="toast" id="toast" hidden></div>
   <div class="consent" id="consent" role="region" aria-label="Cookie choice" hidden>
     <p><b>Help us improve Shiftbuck?</b> We'd like to count visits with Google Analytics and see where people get stuck

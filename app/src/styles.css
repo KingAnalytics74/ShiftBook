@@ -1651,3 +1651,84 @@ body.cmsoon #cmPaneMsgs{min-height:0}
 body.cmsoon #cmMsgs .cmbubbles{min-height:0}
 body.cmsoon #cmMsgs #cmThread:not([hidden]) .cmbubbles{min-height:320px}
 @media (min-width:760px){#cmNotify{width:auto;padding-inline:28px}.cmsooncard .soonlist{max-width:62ch}}
+
+/* ================= side menu: the rest of the app, and support =================
+   Wide screens only. The tabs stay the three big destinations; below them, a quiet list of the places people go
+   from inside those screens, then Settings and support pinned to the bottom. Log a shift lives here, so the
+   floating button isn't needed beside it. */
+.sidemore,.sidefoot{display:none}
+@media (min-width:1100px){
+  .top{gap:18px}
+  .sidemore{display:flex;flex-direction:column;gap:2px;padding-top:4px;border-top:1px solid rgba(255,255,255,.14)}
+  .sidefoot{display:flex;flex-direction:column;gap:2px;margin-top:auto;padding-top:14px}
+  .sidelog{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;margin:12px 0 10px;border:0;border-radius:14px;background:var(--hero-accent);color:#1B1D4E;font:700 15.5px/1 var(--f-display);cursor:pointer;box-shadow:0 6px 16px -6px rgba(0,0,0,.35);transition:transform .2s var(--m-spring),box-shadow .2s}
+  .sidelog svg{width:18px;height:18px;stroke-width:2.6}
+  .sidelog:hover{transform:translateY(-1px);box-shadow:0 10px 20px -8px rgba(0,0,0,.4)}
+  .sidelog:active{transform:scale(.97)}
+  .sidelbl{margin:6px 14px 4px;font-size:12.5px;font-weight:600;color:var(--on-bg-muted);opacity:.75}
+  .sidelink{display:flex;align-items:center;gap:12px;min-height:42px;padding:8px 14px;border:0;border-radius:12px;background:transparent;color:var(--on-bg-muted);font:600 14.5px/1.2 var(--f-body);text-align:left;cursor:pointer;transition:background-color .15s,color .15s}
+  .sidelink svg{width:18px;height:18px;flex:none;opacity:.8}
+  .sidelink>span{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .sidelink small{font-size:12px;font-weight:500;opacity:.75}
+  .sidelink small:empty{display:none}
+  .sidelink:hover{background:rgba(255,255,255,.08);color:#fff}
+  .sidelink[aria-current="page"]{background:rgba(255,255,255,.14);color:#fff}
+  .sidelink:focus-visible,.sidelog:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  .sidesup{display:flex;flex-direction:column;gap:6px;margin:0 0 10px;padding:14px;border-radius:14px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.14);color:var(--on-bg-muted);font-size:13px;line-height:1.4}
+  .sidesup b{color:#fff;font:700 15px/1.25 var(--f-display)}
+  .sidesup .btn{margin-top:6px;min-height:40px;padding:8px 12px;font-size:14px;width:100%;background:rgba(255,255,255,.95)!important;color:#1B1D4E!important;border:0!important}
+  #fab{display:none!important}
+}
+@media (min-width:1100px) and (max-height:760px){.sidesup span{display:none}.sidelbl{display:none}}
+
+/* ================= support prompt ================= */
+.supdlg{width:min(440px,calc(100vw - 32px));max-height:calc(100dvh - 32px);padding:0;border:0;border-radius:24px;background:var(--surface);color:var(--ink);box-shadow:0 30px 80px rgba(10,12,50,.45);overflow:auto}
+.supdlg::backdrop{background:rgba(16,18,51,.55);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.supdlg[open]{animation:supin .45s var(--m-spring)}
+.supdlg[open]::backdrop{animation:chfade .3s var(--m-out)}
+@keyframes supin{from{opacity:0;transform:translateY(24px) scale(.96)}}
+.supin{display:flex;flex-direction:column;padding:26px 24px 20px}
+.supkick{margin:0 0 10px;font-size:13.5px;font-weight:600;color:var(--muted)}
+.supfig{font:700 44px/1 var(--f-display);color:var(--brand);letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin:0 0 8px}
+:root[data-theme="dark"] .supfig{color:var(--hero-accent)}
+.supin h2{margin:0 0 8px;font-size:21px;line-height:1.25;text-wrap:balance}
+.suptxt{margin:0 0 12px;color:var(--muted);line-height:1.5}
+.supfacts{list-style:none;margin:0 0 14px;padding:0;border-top:1px solid var(--line)}
+.supfacts li{display:flex;align-items:baseline;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.supfacts b{min-width:72px;font:700 16px/1.2 var(--f-display);font-variant-numeric:tabular-nums}
+.supfacts span{color:var(--muted);font-size:14px}
+.supask{margin:4px 0 16px;line-height:1.5}
+.supacts{display:grid;grid-template-columns:1.4fr 1fr;gap:10px}
+.supacts .btn{width:100%}
+.supnever{align-self:center;margin:12px 0 4px;color:var(--muted);font-weight:600}
+.supfine{margin:6px 0 0;text-align:center;font-size:12.5px}
+@media (max-width:559px){
+  .supdlg{width:100%;max-width:none;margin:auto 0 0;border-radius:24px 24px 0 0;padding-bottom:env(safe-area-inset-bottom,0px)}
+  .supdlg[open]{animation:cmsheet .4s var(--m-out)}
+  .supacts{grid-template-columns:1fr}
+}
+.supcard .supline{margin:0 0 12px;line-height:1.5}
+.supin h2:focus{outline:none}
+@media (min-width:1100px){
+  .sidesupmini{display:none}
+  .sidesupmini svg{color:var(--hero-accent);opacity:1}
+}
+/* shorter laptop screens: tighter rows, and support shrinks to one line so nothing falls off the bottom */
+@media (min-width:1100px) and (max-height:999.98px){
+  .top{gap:12px;padding-top:calc(18px + env(safe-area-inset-top,0px))!important;padding-bottom:16px!important}
+  .tab{padding:10px 14px}
+  .sidelbl{display:none}
+  .sidelog{min-height:42px;margin:10px 0 6px}
+  .sidelink{min-height:38px;padding:6px 14px}
+  .sidesup{display:none}
+  .sidesupmini:not([hidden]){display:flex}
+  .sidefoot{padding-top:8px}
+}
+@media (min-width:1100px) and (max-height:800px){
+  .top{gap:9px}
+  .brand{gap:8px}
+  .tab{padding:8px 14px}
+  .sidelink{min-height:34px;padding:4px 14px}
+  .sidelog{min-height:40px;margin:8px 0 4px}
+  .period{padding:8px!important}
+}

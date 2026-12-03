@@ -24,5 +24,9 @@ window.SHIFTBOOK_CONFIG = {
   defaultCountryCode: "+44", // used when someone types a UK number like 07700 900123
   // Community: false shows "Coming soon" (with messages to the Shiftbuck team still working). Set to true to open
   // posts, spaces and messages between carers.
-  communityOpen: false
+  communityOpen: false,
+  // Support Shiftbuck: the address of a one-off payment page where people choose the amount, such as a Stripe Payment
+  // Link set to "Customers choose what to pay" (https://buy.stripe.com/...). Leave it empty and the support card and
+  // the end-of-period prompt stay hidden.
+  supportUrl: ""
 };

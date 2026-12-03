@@ -136,7 +136,8 @@ import "./scene.js";
     $("#pfAll").textContent = n ? `Since ${fmt(new Date(first + "T12:00:00"), { day: "numeric", month: "short", year: "numeric" })}: ${n} shift${n === 1 ? "" : "s"}, ${hrs(h)} paid hours, ${gbp(g)} before tax.` : "Once you log shifts, your totals since you started show here.";
     // Holiday lives here and on Home now, not in the tab bar
     let hol = ""; try { const hs = holSummary(); hol = `${hrsTxt(hs.left)} left`; } catch (e) { }
-    $("#pfHol").textContent = hol;
+    $("#pfHol").textContent = hol; $("#sideHol").textContent = hol;
+    renderSupport();
   }
 
   function renderRecent(sm) {
@@ -545,6 +546,7 @@ import "./scene.js";
     $("#view-" + view).querySelectorAll(".chartmo").forEach(el => el.classList.add("anim")); animSoon();
     document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.view === view)));
     $("#gear").setAttribute("aria-current", view === "settings" ? "page" : "false");
+    document.querySelectorAll(".sidelink[data-go]").forEach(b => { if (b.dataset.go === view) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
     try { localStorage.setItem("sb.view", view); } catch (e) { }
     window.scrollTo({ top: 0 });
     countUp($("#view-" + view));
@@ -1111,6 +1113,7 @@ import "./scene.js";
   });
   // Help: the team thread, which lives with Community messages
   $("#contactTeam").onclick = () => { show("community"); cmOpen({ kind: "team" }); };
+  document.querySelectorAll("[data-contact]").forEach(b => { b.onclick = () => { show("community"); cmOpen({ kind: "team" }); }; });
 
   $("#pfEdit").onclick = () => { $("#workCard").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); setTimeout(() => $("#sName").focus({ preventScroll: true }), 350); };
   $("#setForm").addEventListener("submit", async e => {
@@ -1224,6 +1227,98 @@ import "./scene.js";
     renderPayslip(p, sm);
   }
 
+  // ---------- support Shiftbuck ----------
+  // A one-off payment link (config.supportUrl: a Stripe Payment Link where people choose the amount). Without one, none of this shows.
+  // The prompt comes up after a payslip check, or in the last days of a pay period (and the first days of the next) once a few
+  // shifts are logged. At most once for each period and each payslip, and not within 3 weeks of the last one unless a payslip
+  // check has just found money missing. It only claims money Shiftbuck actually spotted: the amount logged shifts came to above
+  // a saved payslip. "Don't ask me again" stops it; following the link pauses it for six months.
+  const SUPPORT_URL = (window.SHIFTBOOK_CONFIG || {}).supportUrl || "";
+  const supGet = () => { try { return JSON.parse(localStorage.getItem("sb.support") || "{}"); } catch (e) { return {}; } };
+  const supSet = o => { try { localStorage.setItem("sb.support", JSON.stringify({ ...supGet(), ...o })); } catch (e) { } };
+  const DAY = 864e5;
+  // what a saved payslip's check found: more > 0 means the logged shifts came to more than the payslip
+  function slipCheck(key) {
+    const ps = state.payslips.get(key); if (!ps || !(ps.gross >= 0)) return null;
+    const p = periodFor(parse(key)), sm = summarise(p); if (!sm.t.shifts) return null;
+    return { p, t: sm.t, more: sm.t.gross - ps.gross };
+  }
+  function spotted() {
+    const since = ymd(addDays(new Date(), -365)); let total = 0, n = 0;
+    state.payslips.forEach((_, key) => { if (key < since) return; const r = slipCheck(key); if (r && r.more >= 1) { total += r.more; n++; } });
+    return { total, n };
+  }
+  const span = p => `${fmt(p.start, { day: "numeric", month: "short" })} – ${fmt(p.end, { day: "numeric", month: "short" })}`;
+  function renderSupport() {
+    const on = !!SUPPORT_URL; $("#sideSup").hidden = !on; $("#sideSupMini").hidden = !on; $("#supCard").hidden = !on; if (!on) return;
+    const sp = spotted();
+    $("#sideSupMiniTxt").textContent = sp.total >= 1 ? `${gbp0(sp.total)} spotted on your payslips` : "";
+    $("#sideSupHead").textContent = sp.total >= 1 ? `${gbp0(sp.total)} spotted on your payslips` : "Shiftbuck is free";
+    $("#sideSupTxt").textContent = sp.total >= 1 ? "Shiftbuck is free. People who use it keep it going." : "No adverts, no selling your data. People who use it keep it going.";
+    $("#supCardTxt").textContent = sp.total >= 1
+      ? `In the last year your logged shifts came to ${gbp(sp.total)} more than ${sp.n === 1 ? "a payslip" : `${sp.n} payslips`}. Shiftbuck is free, with no adverts and no selling your data. If it helps you, a one-off payment of any amount keeps it going.`
+      : "Shiftbuck is free, with no adverts and no selling your data. If it helps you, a one-off payment of any amount keeps it going.";
+  }
+  const supDlg = $("#supDlg");
+  function supportPrompt(kind, key) {
+    if (!SUPPORT_URL || !supDlg || !supDlg.showModal || supDlg.open || state.needsSetup || state.view === "log" || document.body.classList.contains("authing")) return false;
+    const st = supGet(), now = Date.now(), seen = st.seen || [], id = kind[0] + ":" + key;
+    if (st.never || (st.gave && now - st.gave < 182 * DAY) || seen.includes(id)) return false;
+    const F = [], fact = (b, t) => F.push(`<li><b>${b}</b><span>${t}</span></li>`);
+    const sp = spotted();
+    let kick = "", fig = "", title = "", txt = "";
+    if (kind === "slip") {
+      const r = slipCheck(key); if (!r || r.more <= -1) return false; // a payslip above the logged shifts usually means a shift is missing: no ask
+      const found = r.more >= 1;
+      if (!found && st.at && now - st.at < 21 * DAY) return false;
+      kick = `Payslip for ${span(r.p)} checked`;
+      if (found) {
+        fig = gbp(r.more); title = "Shiftbuck spotted money missing from this payslip";
+        txt = `Your logged shifts come to ${gbp(r.more)} more than you were paid. Show payroll your timesheet and ask about the difference.`;
+        if (sp.total - r.more >= 1) fact(gbp(sp.total), "spotted on your payslips in the last year");
+      } else {
+        title = "Your payslip matches your shifts";
+        txt = `Shiftbuck checked your hours, gross pay, tax, National Insurance and pension against the ${r.t.shifts} shift${r.t.shifts === 1 ? "" : "s"} you logged. It all adds up.`;
+        if (sp.total >= 1) fact(gbp(sp.total), "spotted on your payslips in the last year");
+      }
+    } else {
+      if (st.at && now - st.at < 21 * DAY) return false;
+      const p = periodFor(parse(key)), t = summarise(p).t, ended = ymd(p.end) < todayStr;
+      kick = ended ? `Your pay period ended on ${fmt(p.end, { day: "numeric", month: "long" })}` : `Your pay period ends on ${fmt(p.end, { day: "numeric", month: "long" })}`;
+      fig = gbp(t.gross); title = `Worked out from ${t.shifts} shift${t.shifts === 1 ? "" : "s"}, to the penny`;
+      txt = "Check it against your payslip when it comes. Add the payslip in Stats → Take-home and Shiftbuck compares every line.";
+      fact(`${hrs(t.net)} hrs`, "paid hours, after unpaid breaks");
+      if (t.sleepIns) fact(String(t.sleepIns), `sleep-in${t.sleepIns === 1 ? "" : "s"}, worth ${gbp(t.sleep)}`);
+      if (t.breaks) fact(`${hrs(t.breaks)} hrs`, `of unpaid breaks, worth ${gbp(t.breaks * state.cfg.hourlyRate)}`);
+      if (sp.total >= 1) fact(gbp(sp.total), "spotted on your payslips in the last year");
+    }
+    $("#supKick").textContent = kick; $("#supTitle").textContent = title; $("#supTxt").textContent = txt;
+    $("#supFig").textContent = fig; $("#supFig").hidden = !fig;
+    $("#supFacts").innerHTML = F.join(""); $("#supFacts").hidden = !F.length;
+    supSet({ at: now, seen: [...seen, id].slice(-24) });
+    supDlg.returnValue = ""; supDlg.showModal();
+    return true;
+  }
+  // end of a pay period: the last 3 days of this one, or the first 5 of the next, once at least 4 shifts are logged
+  function supportCheck() {
+    if (!SUPPORT_URL) return;
+    const today = parse(todayStr), cur = periodFor(today, 0), prev = periodFor(today, -1);
+    const left = Math.round((cur.end - today) / DAY), since = Math.round((today - prev.end) / DAY);
+    const p = left <= 2 ? cur : since <= 5 ? prev : null;
+    if (p && summarise(p).t.shifts >= 4) supportPrompt("period", ymd(p.start));
+  }
+  if (supDlg) {
+    supDlg.addEventListener("close", () => { if (supDlg.returnValue === "never") { supSet({ never: true }); toast("Shiftbuck won't ask again. Support is in Settings if you change your mind."); } });
+    supDlg.addEventListener("click", e => { if (e.target === supDlg) supDlg.close("later"); }); // a tap on the backdrop
+  }
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-support]"); if (!b || !SUPPORT_URL) return;
+    window.open(SUPPORT_URL, "_blank", "noopener");
+    supSet({ gave: Date.now() });
+    if (supDlg && supDlg.open) supDlg.close("gave");
+    toast("Thank you. The payment page opened in a new tab.");
+  });
+
   // ---------- payslip check ----------
   // A payslip is stored against the Shiftbuck pay period it covers (doc id = period start date).
   state.payslips = new Map(); state.payEditing = null;
@@ -1276,7 +1371,7 @@ import "./scene.js";
     if ([d.hours, d.gross, d.tax, d.ni, d.net].some(v => v == null || isNaN(v))) { $("#payErr").textContent = "Fill in hours, gross pay, income tax, National Insurance and net pay as they appear on the payslip."; $("#payErr").hidden = false; return; }
     if ([d.sleepIns, d.wakingNights].some(v => v != null && (isNaN(v) || v < 0 || v > 62 || !Number.isInteger(v)))) { $("#payErr").textContent = "Enter sleep-ins and waking nights as whole numbers, or leave them blank."; $("#payErr").hidden = false; return; }
     if (!state.db) { $("#payErr").textContent = "Payslips can't be saved in this view."; $("#payErr").hidden = false; return; }
-    try { await payCol().doc(state.payEditing).set(d); state.payEditing = null; toast("Payslip saved"); render(); }
+    try { const key = state.payEditing; await payCol().doc(key).set(d); state.payEditing = null; toast("Payslip saved"); render(); setTimeout(() => supportPrompt("slip", key), 1400); }
     catch (e2) { $("#payErr").textContent = "The payslip didn't save. Try again."; $("#payErr").hidden = false; }
   });
 
@@ -2658,6 +2753,7 @@ import "./scene.js";
       state.raw = new Map(snap.docs.map(d => [d.id, d.data()]).filter(([, v]) => v && v.date)); // skip a row caught mid-delete
       state.shifts = new Map([...state.raw].map(([k, v]) => [k, dayView(v)]));
       state.loaded = true; render(); cleanSeeds();
+      if (!state._supChk) { state._supChk = true; setTimeout(supportCheck, 2500); }
     }, e => { setSync("bad", e?.code === "revoked" ? "Access to this Shiftbuck changed" : "Live updates stopped. Reload to reconnect"); });
   })();
 })();
