@@ -151,6 +151,16 @@
   }
   async function sha256hex(t) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join(""); }
   let gisNonce = null;
+  // a phone turned or a window resized: draw Google's button again at the new width
+  let gisResize = 0;
+  addEventListener("resize", () => {
+    clearTimeout(gisResize);
+    gisResize = setTimeout(() => {
+      const m = document.getElementById("gisMount"); if (!m || !m.dataset.w || !window.google?.accounts?.id) return;
+      const s = m.closest(".authstack") || m.parentElement, w = Math.max(200, Math.min(400, Math.floor(s.clientWidth) || 320));
+      if (Math.abs(w - Number(m.dataset.w)) > 8) mountGoogle();
+    }, 200);
+  });
   async function mountGoogle() {
     if (!useGis() || !document.getElementById("gisMount")) return;
     try { await loadGis(); } catch (e) { return; }
@@ -167,7 +177,10 @@
       });
     }
     const mount = document.getElementById("gisMount"); if (!mount) return;   // the screen moved on while Google loaded
-    const w = Math.max(200, Math.min(400, Math.round(mount.parentElement.getBoundingClientRect().width) || 320));
+    // the layout width, not getBoundingClientRect: that includes the screen's entrance animation, so a phone got a button wider than the screen
+    const slot = mount.closest(".authstack") || mount.parentElement;
+    const w = Math.max(200, Math.min(400, Math.floor(slot.clientWidth) || 320));
+    mount.dataset.w = w;
     mount.innerHTML = "";
     google.accounts.id.renderButton(mount, { type: "standard", theme: "outline", size: "large", text: "continue_with", shape: "pill", logo_alignment: "center", width: w });
     const ours = mount.parentElement.querySelector(".gbtn"); if (ours) ours.remove();

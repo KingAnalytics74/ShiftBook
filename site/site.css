@@ -273,3 +273,10 @@ a{color:inherit}
 @media (prefers-reduced-motion:reduce){.btn.amber,.btn.amber::before{animation:none}}
 .foot-in nav .fl{display:none}
 @media (max-width:900px){.foot-in nav{display:flex;flex-wrap:wrap;gap:8px 18px}.foot-in nav .fl{display:inline}}
+
+/* Phones: the floating shapes sat on top of the headline chip and the second button. Keep two, beside the phone, clear of the words. */
+@media (max-width:600px){
+  .a2,.a3{display:none}
+  .a1{--sz:34px;left:auto;right:5%;top:auto;bottom:6%}
+  .hero .cta .btn.ghost{background:rgba(255,255,255,.06)}
+}

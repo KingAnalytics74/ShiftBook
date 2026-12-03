@@ -39,6 +39,14 @@ import "./scene.js";
   const DEFAULTS = { name: "", role: "Support Worker", hourlyRate: 13, sleepInRate: 40, periodStartDay: 26, serviceUsers: [], busFare: 0, pattern: { dayStart: "08:00", dayHours: 12, breakHrs: 2, sleepStart: "20:00", sleepEnd: "08:00" } };
   // Shift pattern for the one-tap shift types: day 08:00–20:00 (12 hours, 2 hours unpaid break), sleep-in 20:00–08:00.
   const pat = () => ({ ...DEFAULTS.pattern, ...(state.cfg.pattern || {}) });
+  // Charts are drawn at the width they're shown at, so their labels stay the size of the text around them
+  // (a fixed 640-wide drawing shrank them to 6px on a phone and blew them up to 18px on a desktop).
+  // A hidden chart has no width yet: it uses the fallback, and is drawn again when it's shown (see the ResizeObserver at boot).
+  const chartW = (sel, min, fallback) => {
+    const el = document.querySelector(sel), w = el ? el.clientWidth : 0;
+    if (el) el.dataset.w = w;
+    return w ? Math.max(min, Math.round(w)) : fallback;
+  };
   // Shift types: any start and finish time, including nights past midnight.
   // paid: "hours" = paid by the hour, "sleep" = sleep-in only (flat rate), "both" = paid hours then a sleep-in.
   const TYPE_LIB = {
@@ -143,7 +151,7 @@ import "./scene.js";
     $("#kpis").innerHTML = kp.map(([l, v, s]) => `<div class="kpi"><div class="eyebrow">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join("");
 
     // weekly chart
-    const W = 520, H = 200, padL = 8, padB = 34, padT = 22, n = sm.weeks.length;
+    const W = chartW("#weekly", 300, 520), H = 200, padL = 8, padB = 34, padT = 22, n = sm.weeks.length;
     const max = Math.max(1, ...sm.weeks.map(w => w.hourly + w.sleep));
     const nice = Math.ceil(max / 200) * 200;
     const bw = (W - padL * 2) / n, inner = Math.min(56, bw * 0.6);
@@ -300,7 +308,7 @@ import "./scene.js";
     const ps = summarise(periodFor(new Date(), state.offset - 1));
     let c2 = 0; const prev = ps.t.shifts ? ps.rows.map(r => (c2 += r.c ? r.c.total : 0)) : null;
     $("#cumPrevKey").hidden = !prev;
-    const W = 640, H = 250, L = 54, R2 = 92, T = 20, B = 28, pw = W - L - R2, ph = H - T - B;
+    const W = chartW("#cum", 300, 640), H = W < 520 ? 230 : 250, L = 50, R2 = W < 520 ? 84 : 92, T = 20, B = 28, pw = W - L - R2, ph = H - T - B;
     const maxV = Math.max(1, cum[n - 1], prev ? prev[Math.min(prev.length, n) - 1] : 0);
     const step = maxV > 2400 ? 1000 : maxV > 900 ? 500 : 200, top = Math.ceil(maxV / step) * step;
     const x = i => L + (n > 1 ? (i / (n - 1)) * pw : 0), y = v => T + ph - (v / top) * ph;
@@ -308,7 +316,8 @@ import "./scene.js";
     const solidEnd = todayStr > rows[n - 1].key ? n - 1 : todayStr < rows[0].key ? -1 : ti;
     let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cumulative earnings through the pay period">`;
     for (let v = 0; v <= top; v += step) s += `<line x1="${L}" x2="${L + pw}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/><text class="axis" x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${gbp0(v)}</text>`;
-    rows.forEach((r, i) => { if (i % 7 === 0 || (i === n - 1 && (n - 1) % 7 >= 3)) s += `<text class="axis" x="${x(i)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === n - 1 ? "end" : "middle"}">${fmt(r.date, { day: "numeric", month: "short" })}</text>`; });
+    const every = pw < 320 ? 14 : 7; // a date a week, or a fortnight when the chart is phone-narrow and they would run into each other
+    rows.forEach((r, i) => { if (i % every === 0 || (i === n - 1 && (n - 1) % every >= every / 2)) s += `<text class="axis" x="${x(i)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === n - 1 ? "end" : "middle"}">${fmt(r.date, { day: "numeric", month: "short" })}</text>`; });
     s += `<rect id="cumBand" y="${T}" height="${ph}" fill="var(--day)" fill-opacity=".14" rx="4" style="display:none"/>`;
     if (prev) s += `<polyline points="${prev.slice(0, n).map((v, i) => `${x(i)},${y(v)}`).join(" ")}" fill="none" stroke="var(--faint)" stroke-width="1.5" stroke-linejoin="round"/>`;
     if (solidEnd >= 0) {
@@ -388,7 +397,7 @@ import "./scene.js";
     const names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], full = ["Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays", "Sundays"];
     const agg = names.map(() => ({ h: 0, s: 0, n: 0, days: 0 }));
     sm.rows.forEach(r => { const k = (r.date.getDay() + 6) % 7; agg[k].days++; if (r.c) { agg[k].h += r.c.hourly; agg[k].s += r.c.sleep; agg[k].n++; } });
-    const W = 640, H = 230, L = 8, T = 24, B = 40, ph = H - T - B, bw = (W - 2 * L) / 7, inner = Math.min(54, bw * 0.6);
+    const W = chartW("#dow", 300, 640), H = 230, L = 8, T = 24, B = 40, ph = H - T - B, bw = (W - 2 * L) / 7, inner = Math.min(54, bw * 0.6);
     const max = Math.max(1, ...agg.map(a => a.h + a.s)), y = v => T + ph - (v / max) * ph, base = T + ph;
     const best = agg.reduce((b, a, i) => (a.h + a.s > agg[b].h + agg[b].s ? i : b), 0);
     let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Earnings by day of the week"><line x1="${L}" x2="${W - L}" y1="${base}" y2="${base}" stroke="var(--line)"/>`;
@@ -397,7 +406,7 @@ import "./scene.js";
       if (a.h) s += `<rect x="${x0}" y="${y(a.h)}" width="${inner}" height="${base - y(a.h)}" rx="4" fill="var(--day)"/>`;
       if (a.s) { const top = y(tot), bot = a.h ? y(a.h) - 2 : base; s += `<rect x="${x0}" y="${top}" width="${inner}" height="${Math.max(2, bot - top)}" rx="4" fill="var(--night)"/>`; }
       s += `<text class="lbl" x="${cx}" y="${(tot ? y(tot) : base) - 7}" text-anchor="middle"${i === best && tot ? ' style="font-size:12px"' : ""}>${tot ? gbp0(tot) : ""}</text>`;
-      s += `<text class="axis" x="${cx}" y="${base + 15}" text-anchor="middle" style="${i === best && tot ? "fill:var(--ink);font-weight:700" : ""}">${names[i]}</text><text class="axis" x="${cx}" y="${base + 29}" text-anchor="middle">${a.n}/${a.days} worked</text>`;
+      s += `<text class="axis" x="${cx}" y="${base + 15}" text-anchor="middle" style="${i === best && tot ? "fill:var(--ink);font-weight:700" : ""}">${names[i]}</text><text class="axis" x="${cx}" y="${base + 29}" text-anchor="middle">${a.n} of ${a.days}${bw >= 80 ? " worked" : ""}</text>`;
       const tip = `<div class="t">${full[i]}</div>Worked <b>${a.n}</b> of ${a.days}<br>Hourly <b>${gbp(a.h)}</b> · Sleep-in <b>${gbp(a.s)}</b><br>Total <b>${gbp(tot)}</b>${a.n ? ` · avg <b>${gbp(tot / a.n)}</b> a shift` : ""}`;
       s += `<rect class="hit" x="${L + i * bw}" y="${T - 10}" width="${bw}" height="${ph + 44}" data-tip="${esc(tip)}"/>`;
     });
@@ -415,7 +424,7 @@ import "./scene.js";
     st.push({ l: left >= 0 ? "Unplanned" : "Short", v: left, total: true, c: left >= 0 ? "var(--faint)" : "var(--amber)", tip: left >= 0 ? "Take-home not yet given a job" : "Your plan is bigger than your take-home" });
     let run = 0; const bars = st.map(b => { const from = b.total ? 0 : run, to = b.total ? b.v : run + b.v; run = b.total ? b.v : to; return { ...b, from, to }; });
     const lo = Math.min(0, ...bars.map(b => Math.min(b.from, b.to))), hi = Math.max(1, ...bars.map(b => Math.max(b.from, b.to)));
-    const W = 640, H = 250, L = 6, T = 22, B = 26, ph = H - T - B, n = bars.length, bw = (W - 2 * L) / n, inner = Math.min(46, bw * 0.64);
+    const W = chartW("#wf", 400, 640), H = 250, L = 6, T = 22, B = 26, ph = H - T - B, n = bars.length, bw = (W - 2 * L) / n, inner = Math.min(46, bw * 0.64);
     const y = v => T + ((hi - v) / (hi - lo)) * ph;
     let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Waterfall from gross pay to take-home and your spending plan"><line x1="${L}" x2="${W - L}" y1="${y(0)}" y2="${y(0)}" stroke="var(--muted)" stroke-width="1"/>`;
     bars.forEach((b, i) => {
@@ -2501,6 +2510,15 @@ import "./scene.js";
   try { state.pane = localStorage.getItem("sb.pane") || "earnings"; const v = localStorage.getItem("sb.view"); if (v && v !== "log") show(v); } catch (e) { }
   if (!document.body.dataset.view) document.body.dataset.view = state.view || "overview"; // so the bottom menu highlights the first screen too
   openLog(todayStr); fillSettings(); render();
+  // Draw the charts again when their width changes: a screen or pane opening (hidden charts have no width), a phone turning, a window resizing
+  if ("ResizeObserver" in window) {
+    let raf = 0;
+    const ro = new ResizeObserver(es => {
+      if (!es.some(e => { const w = e.target.clientWidth; return w && Math.abs(w - Number(e.target.dataset.w || 0)) > 4; })) return;
+      cancelAnimationFrame(raf); raf = requestAnimationFrame(() => render());
+    });
+    ["#weekly", "#cum", "#dow", "#wf"].forEach(s => { const el = document.querySelector(s); if (el) ro.observe(el); });
+  }
 
   (async () => {
     if (!window.claude?.use) { setSync("bad", "Storage is unavailable in this browser"); state.loaded = true; render(); return; }

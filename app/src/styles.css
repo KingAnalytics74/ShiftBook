@@ -1547,3 +1547,38 @@ button.hlbadge{min-height:44px}
   #sheet tbody tr:not(.off):not(.hol) td:nth-child(7):nth-child(n+6),#sheet tbody tr:not(.off):not(.hol) td:nth-child(6):nth-child(-n+8){background:var(--surface);box-shadow:inset 0 0 0 1px var(--line)}
   #sheet tbody tr:not(.off):not(.hol) td:nth-child(8),#sheet tfoot tr:not(.holtot) td:nth-child(5){background:color-mix(in srgb,var(--day) 20%,var(--surface))}
 }
+
+/* ================= polish pass: phone and desktop =================
+   Fixes found by looking at every screen at 390px and 1440px wide. Later rules here win over the layers above on purpose. */
+
+/* Pay card: "Earned so far" used --day, which in the light theme is the card's own indigo, so the bar and its swatch vanished */
+#split,#splitLegend{--day:#4FC3F0;--amber:#F29BAA}
+
+/* Stats panes stack two rows of cards: give the rows the same gap as the cards inside them */
+.pane:not([hidden]){display:flex;flex-direction:column;gap:16px}
+.pane>*{min-width:0}
+
+/* Numbers inside sentences and summary tiles read in the app's own type; Plex Mono stays for tables, ledgers and time pickers where figures must line up */
+.insights b.num,.legend b,.calhol b,.hlstats b,.hltile .v,.cumsel b,#tip b{font-family:var(--f-display);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.insights b.num,.legend b{font-weight:700}
+.hltile .v{font-weight:800;letter-spacing:-.03em}
+.calhol b,.hlstats b{font-weight:700;font-size:17px}
+svg .lbl,svg .tot{font-family:var(--f-display);font-weight:700;font-variant-numeric:tabular-nums}
+svg text{font-size:11.5px}
+
+/* Stats pills scroll sideways on a phone: fade the far edge so it's clear there are more */
+@media (max-width:759px){
+  .pills{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent);padding-right:36px}
+}
+
+/* Desktop side menu: the pay period gets the full width for its dates, with the two arrows underneath */
+@media (min-width:1100px){
+  .brandright{justify-content:flex-start!important;gap:10px}
+  .period{display:grid!important;grid-template-columns:1fr 1fr;gap:8px 8px;padding:12px!important}
+  .period .label{grid-column:1/-1;grid-row:1;font-size:15px;line-height:1.3;text-wrap:balance}
+  .period #prev{grid-column:1;grid-row:2}
+  .period #next{grid-column:2;grid-row:2}
+  .period button.arrow{width:100%!important;height:36px!important;border-radius:10px}
+  /* content: a comfortable reading width, centred in the space beside the menu */
+  .wrap > section.view,.wrap > footer{max-width:1120px;width:100%;margin-inline:auto}
+}
