@@ -5,9 +5,9 @@
   <meta charset="utf-8">
   <meta name="robots" content="noindex">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <!-- Security: only this site's scripts run, plus Google Analytics and Microsoft Clarity after cookie consent; data goes only to Supabase. See SECURITY.md. -->
+  <!-- Security: only this site's scripts run, plus Google Analytics and Microsoft Clarity after cookie consent, and Stripe.js when someone opens the support payment form; data goes only to Supabase (and Stripe, for a payment). See SECURITY.md. -->
   <meta http-equiv="Content-Security-Policy"
-    content="default-src 'self'; script-src 'self' https://www.googletagmanager.com https://www.clarity.ms https://scripts.clarity.ms https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://*.google-analytics.com https://www.googletagmanager.com https://*.clarity.ms https://c.bing.com; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://*.clarity.ms https://c.bing.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+    content="default-src 'self'; script-src 'self' https://js.stripe.com https://*.js.stripe.com https://www.googletagmanager.com https://www.clarity.ms https://scripts.clarity.ms https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://*.google-analytics.com https://www.googletagmanager.com https://*.clarity.ms https://c.bing.com; font-src 'self'; connect-src 'self' https://api.stripe.com https://*.supabase.co wss://*.supabase.co https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://*.clarity.ms https://c.bing.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/ https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <style id="antiframe">
     html {
@@ -124,6 +124,24 @@
         <path d="M8.5 11h.01M12 11h.01M15.5 11h.01" />
       </svg><span>Community</span><span class="tabsoon">Soon</span></button>
       </nav>
+      <!-- Wide screens only: the rest of the app, so the side menu isn't a column of empty space -->
+      <nav class="sidemore" aria-label="Your work">
+        <button type="button" class="sidelog" data-go="log"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Log a shift</span></button>
+        <p class="sidelbl">Your work</p>
+        <button type="button" class="sidelink" data-go="holiday"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18M6 20c0-6 2.7-10 6-12M12 8c3.3 2 6 6 6 12"/><circle cx="12" cy="5" r="2"/></svg><span>Holiday<small id="sideHol"></small></span></button>
+        <button type="button" class="sidelink" data-gopane="sheet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Timesheet</span></button>
+        <button type="button" class="sidelink" data-gopane="takehome"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg><span>Payslip check</span></button>
+        <button type="button" class="sidelink" data-go="profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Your work and pay</span></button>
+      </nav>
+      <div class="sidefoot">
+        <div class="sidesup" id="sideSup" hidden>
+          <b id="sideSupHead">Shiftbuck is free</b>
+          <span id="sideSupTxt">No adverts, no selling your data. People who use it keep it going.</span>
+          <button type="button" class="btn" data-support>Support Shiftbuck</button>
+        </div>
+        <button type="button" class="sidelink sidesupmini" data-support id="sideSupMini" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>Support Shiftbuck<small id="sideSupMiniTxt"></small></span></button>
+        <button type="button" class="sidelink" data-contact><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg><span>Message the team</span></button>
+      </div>
     </header>
 
     <!-- SIGN IN: phone or email code, email and password, Google or Apple (src/auth.js) -->
@@ -733,6 +751,12 @@
         </details>
         <div class="actions"><button type="button" class="btn secondary" id="signOutBtn" data-signout>Sign out</button></div>
       </div>
+      <div class="card supcard" id="supCard" hidden>
+        <h2>Support Shiftbuck</h2>
+        <p class="supline" id="supCardTxt">Shiftbuck is free, with no adverts and no selling your data. If it helps you, a one-off payment of any amount keeps it going.</p>
+        <div class="actions"><button type="button" class="btn" data-support>Support Shiftbuck</button></div>
+        <p class="hint" style="margin:10px 0 0">A payment to WesByte Systems, who make Shiftbuck. It isn't a charity donation, so Gift Aid doesn't apply.</p>
+      </div>
       <div class="card" id="helpCard">
         <h2>Help and contact</h2>
         <p class="hint" style="margin:0 0 12px">Questions, problems or ideas? Write to the Shiftbuck team. Only you and the team can read your messages.</p>
@@ -1144,6 +1168,10 @@
           account and locked so that only you can read or change it. Supabase stores and processes it for us under <a
             href="https://supabase.com/privacy" target="_blank" rel="noopener">its own privacy policy</a>.</p>
         <p>In demo mode, nothing is sent anywhere: your data stays in this browser on this device.</p>
+        <p><b>If you pay to support Shiftbuck</b> (it's optional), <a href="https://stripe.com/gb/privacy" target="_blank" rel="noopener">Stripe</a>
+          handles the payment. Your card, or the card in your Apple Pay or Google Pay wallet, goes to Stripe and never reaches
+          Shiftbuck. Stripe tells us the amount, the date, and the name and email address your card or wallet shares. The
+          payment form only loads when you open it.</p>
         <p><b>Nobody else using Shiftbuck can see your data</b>: not other carers and not your employer. The only
           exceptions are what you choose to share: your posts and profile in the community, private messages (only you
           and the carer you're talking to can read them, unless one of you reports a message to the moderators), and
@@ -1167,7 +1195,7 @@
           keeps your sign-in session, so you stay signed in for up to 7 days; in demo mode it keeps all your Shiftbuck data in this
           browser. It also remembers your cookie choice. Fonts and code come from Shiftbuck's own site. Apart from Google
           Analytics and Microsoft Clarity when you've said yes, the only other service Shiftbuck talks to is Supabase, which stores your
-          data.</p>
+          data, and Stripe, only if you open the form to pay.</p>
         <h3>Why we use it</h3>
         <p>Only to give you the app: working out your pay, take-home, rest check, charts and money plan. Your
           information isn't used for anything else.</p>
@@ -1376,6 +1404,50 @@
         <path d="M8.5 11h.01M12 11h.01M15.5 11h.01" />
       </svg>Community<span class="tabsoon">Soon</span></button>
   </nav>
+  <!-- Support Shiftbuck: at the end of a pay period, or after a payslip check (app.js, "support Shiftbuck") -->
+  <dialog class="supdlg" id="supDlg" aria-labelledby="supTitle">
+    <form method="dialog" class="supin" id="supForm">
+      <div class="supgrab" id="supGrab" aria-hidden="true"></div>
+      <div id="supAbout">
+        <p class="supkick" id="supKick"></p>
+        <div class="supfig" id="supFig" hidden></div>
+        <h2 id="supTitle" tabindex="-1" autofocus></h2>
+        <p class="suptxt" id="supTxt"></p>
+        <ul class="supfacts" id="supFacts"></ul>
+      </div>
+      <p class="supask" id="supAsk">Shiftbuck is free, with no adverts and no selling your data. If it helped, a one-off payment of any amount keeps it going.</p>
+      <!-- Pay here: Apple Pay or Google Pay, or a card if the device has neither (src/support-pay.js, Stripe) -->
+      <div class="paybox" id="payBox" hidden>
+        <div class="payamts" id="payAmts" role="radiogroup" aria-label="Amount"></div>
+        <div class="payother" id="payOtherRow" hidden>
+          <label for="payOther">Amount</label>
+          <div class="payin"><span aria-hidden="true">£</span><input type="text" id="payOther" inputmode="decimal" autocomplete="off" placeholder="e.g. 4" maxlength="6" aria-describedby="payOtherHint"></div>
+          <span class="hint" id="payOtherHint">£1 to £100</span>
+        </div>
+        <div class="paywallet" id="payWallet" aria-busy="true"><span class="paywait">Getting Apple Pay and Google Pay ready…</span></div>
+        <div class="paycard" id="payCardBox" hidden>
+          <div id="payCardEl"></div>
+          <button type="button" class="btn" id="payCardGo">Pay £3</button>
+        </div>
+        <button type="button" class="linkbtn paycardlink" id="payCardShow" hidden>Pay by card instead</button>
+        <div class="banner bad" id="payMsg" role="alert" hidden></div>
+      </div>
+      <div class="paydone" id="payDone" hidden tabindex="-1">
+        <svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23" pathLength="1"/><path d="M15 27l7 7 15-15" pathLength="1"/></svg>
+        <h2 id="payDoneHead">Thank you</h2>
+        <p id="payDoneTxt">Your payment went through. It keeps Shiftbuck free for every carer and shift worker who uses it.</p>
+        <button class="btn" value="done">Close</button>
+      </div>
+      <div class="supacts" id="supLinkActs" hidden>
+        <button type="button" class="btn" data-support-link>Support Shiftbuck</button>
+      </div>
+      <div class="supfoot" id="supFoot">
+        <button class="btn secondary" value="later" id="supLater">Not now</button>
+        <button class="linkbtn supnever" value="never" id="supNever">Don't ask me again</button>
+      </div>
+      <p class="hint supfine" id="supFine">A payment to WesByte Systems, who make Shiftbuck. It isn't a charity donation. Card details go to Stripe and never reach Shiftbuck.</p>
+    </form>
+  </dialog>
   <div class="toast" id="toast" hidden></div>
   <div class="consent" id="consent" role="region" aria-label="Cookie choice" hidden>
     <p><b>Help us improve Shiftbuck?</b> We'd like to count visits with Google Analytics and see where people get stuck

@@ -24,5 +24,13 @@ window.SHIFTBOOK_CONFIG = {
   defaultCountryCode: "+44", // used when someone types a UK number like 07700 900123
   // Community: false shows "Coming soon" (with messages to the Shiftbuck team still working). Set to true to open
   // posts, spaces and messages between carers.
-  communityOpen: false
+  communityOpen: false,
+  // Support Shiftbuck, paid inside the app: Stripe's publishable key (Stripe → Developers → API keys, "pk_live_..." or
+  // "pk_test_..."; safe to publish). People tap an amount, then Apple Pay, Google Pay or a card, without leaving the page.
+  // It also needs STRIPE_SECRET_KEY set in Vercel for api/support-intent.js. See docs/support-payments.md.
+  stripePublishableKey: "",
+  supportAmounts: [2, 3, 5, 10], // pounds, shown as buttons; "Other" takes any amount from £1 to £100
+  // Or, without the key above, a payment page to send people to (for example a Stripe Payment Link,
+  // https://buy.stripe.com/...). With neither, the support card and the prompts stay hidden.
+  supportUrl: ""
 };
