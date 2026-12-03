@@ -20,8 +20,8 @@
 
 import { pad, ymd, parse, addDays } from "./core/dates.js";
 import { periodFor as periodForCore, daysIn } from "./core/periods.js";
-import { calc as calcCore, summarise as summariseCore } from "./core/pay.js";
-import { REST, hasDayHrs, worked, isNight, restDay as restDayCore, restNow, BACK_ON_TRACK_DAYS, overlapOf } from "./core/restCheck.js";
+import { calc as calcCore, summarise as summariseCore, dayParts, dayView, byStart } from "./core/pay.js";
+import { REST, hasDayHrs, worked, isNight, restDay as restDayCore, restNow, BACK_ON_TRACK_DAYS, overlapOf, spanOf } from "./core/restCheck.js";
 import { parseTaxCode, deductions } from "./core/tax.js";
 import { forecast as forecastCore, shiftKind } from "./core/forecast.js";
 import { holidaySummary, rolledUp, bankHolidaysIn, leaveYear, isAnnual, normalWeek, payEstimate, rotaHours, statusOf, kindOf } from "./core/holiday.js";
@@ -42,6 +42,15 @@ import "./scene.js";
   // Charts are drawn at the width they're shown at, so their labels stay the size of the text around them
   // (a fixed 640-wide drawing shrank them to 6px on a phone and blew them up to 18px on a desktop).
   // A hidden chart has no width yet: it uses the fallback, and is drawn again when it's shown (see the ResizeObserver at boot).
+  // A day's saved shifts (see dayParts in core/pay.js), and the document that saves them: the first shift's fields
+  // plus `more` for the others, sorted by start time. Writes always go through buildDay, never through a day view.
+  const partsOf = date => dayParts(state.raw.get(date));
+  function buildDay(parts) {
+    const ps = parts.map(({ more, parts: _p, ...p }) => p).sort(byStart), [first, ...rest] = ps;
+    const doc = { ...first, updatedAt: new Date().toISOString() };
+    if (rest.length) doc.more = rest.map(({ date, ...p }) => p);
+    return doc;
+  }
   const chartW = (sel, min, fallback) => {
     const el = document.querySelector(sel), w = el ? el.clientWidth : 0;
     if (el) el.dataset.w = w;
@@ -91,7 +100,7 @@ import "./scene.js";
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const todayStr = ymd(new Date());
 
-  const state = { cfg: { ...DEFAULTS }, shifts: new Map(), loaded: false, offset: 0, view: "overview", db: null, mcp: null, downloads: null, canWrite: true, editing: null, form: { users: new Set(), sleep: false, type: null } };
+  const state = { cfg: { ...DEFAULTS }, shifts: new Map(), raw: new Map(), slot: 0, loaded: false, offset: 0, view: "overview", db: null, mcp: null, downloads: null, canWrite: true, editing: null, form: { users: new Set(), sleep: false, type: null } };
 
   // ---------- periods & pay (logic lives in ./core/) ----------
   const periodFor = (d, k = 0) => periodForCore(d, k, state.cfg.periodStartDay);
@@ -100,12 +109,19 @@ import "./scene.js";
   const summarise = p => summariseCore(p, state.shifts, state.cfg, todayStr);
 
   // ---------- render ----------
+  // Charts animate in when they are first seen, or when the period changes: not when they redraw for a resize or a save.
+  // A chart drawn while its view is hidden keeps the class, so it plays when the view opens (display:none restarts CSS animations).
+  // A chart that was hidden is redrawn by the ResizeObserver as soon as it gets a width, so a redraw just after a screen opens still animates.
+  let animNext = true, animAt = 0;
+  const animSoon = () => { animAt = performance.now(); };
+  function motion(el) { if (!el) return; el.classList.add("chartmo"); el.classList.toggle("anim", animNext || !!el.closest("[hidden]") || performance.now() - animAt < 600); }
   function render() {
     const p = curPeriod();
     const sm = summarise(p);
     $("#who").textContent = [state.cfg.name, state.cfg.role].filter(Boolean).join(" · ") || "Support Worker";
     $("#periodLabel").innerHTML = `${fmt(p.start, { day: "numeric", month: "short" })} – ${fmt(p.end, { day: "numeric", month: "short", year: "numeric" })}<small>${state.offset === 0 ? "Current pay period" : state.offset < 0 ? Math.abs(state.offset) + " period" + (state.offset < -1 ? "s" : "") + " ago" : "Upcoming"}</small>`;
     renderOverview(p, sm); renderSheet(p, sm); renderMoney(p, sm); renderForecast(); renderRecent(sm); renderProfile(); renderHello(sm); renderHoliday();
+    animNext = false;
   }
 
   // Profile: who you are, this pay period at a glance, and everything saved about you.
@@ -118,22 +134,14 @@ import "./scene.js";
     let n = 0, h = 0, g = 0, first = "";
     state.shifts.forEach((s, k) => { if (k > todayStr) return; const x = calc(s); n++; h += x.net; g += x.total; if (!first || k < first) first = k; });
     $("#pfAll").textContent = n ? `Since ${fmt(new Date(first + "T12:00:00"), { day: "numeric", month: "short", year: "numeric" })}: ${n} shift${n === 1 ? "" : "s"}, ${hrs(h)} paid hours, ${gbp(g)} before tax.` : "Once you log shifts, your totals since you started show here.";
-    const work = $("#sWork option[value=\"" + (c.workType || "care") + "\"]"), pr = state.profile || {}, who = $("#acctWho") ? $("#acctWho").textContent : "";
-    const users = (c.serviceUsers || []).length;
-    const row = (k, v) => v ? `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>` : "";
-    $("#pfDetails").innerHTML = [
-      row("Kind of work", work ? work.textContent : ""), row("Hourly rate", gbp(c.hourlyRate) + " an hour"),
-      isCare() ? row("Sleep-in rate", gbp(c.sleepInRate) + " a night") : "",
-      row("Pay month starts", "Day " + c.periodStartDay), row("Bus fare", Number(c.busFare) > 0 ? gbp(c.busFare) + " a shift" : ""),
-      row("Service users", users ? users + " saved" : ""),
-      row("Council area", pr.area || ""), row("Community nickname", pr.nickname || ""),
-      row("Signed in", who && who !== "Signed in" ? who.replace(/^Signed in (as|with)\s*/i, "") : "")
-    ].join("") || "<p class=\"hint\">Nothing saved yet.</p>";
+    // Holiday lives here and on Home now, not in the tab bar
+    let hol = ""; try { const hs = holSummary(); hol = `${hrsTxt(hs.left)} left`; } catch (e) { }
+    $("#pfHol").textContent = hol;
   }
 
   function renderRecent(sm) {
     const rows = sm.rows.filter(r => r.s && r.key <= todayStr).slice(-5).reverse();
-    $("#recent").innerHTML = rows.length ? rows.map(r => `<button type="button" class="rrow" data-date="${r.key}"><span class="rd"><b>${fmt(r.date, { weekday: "short" })}</b>${fmt(r.date, { day: "numeric", month: "short" })}</span><span class="rt">${esc(shiftKind(r.s))}${r.s.start && r.s.end ? ` · ${esc(r.s.start)}–${esc(r.s.end)}` : ""}</span><span class="rp">${gbp(r.c ? r.c.total : 0)}</span></button>`).join("")
+    $("#recent").innerHTML = rows.length ? rows.map(r => `<button type="button" class="rrow" data-date="${r.key}"><span class="rd"><b>${fmt(r.date, { weekday: "short" })}</b>${fmt(r.date, { day: "numeric", month: "short" })}</span><span class="rt">${r.s.parts ? `${r.s.parts.length} shifts · ${r.s.parts.map(q => q.start && q.end ? `${esc(q.start)}–${esc(q.end)}` : esc(shiftKind(q))).join(", ")}` : `${esc(shiftKind(r.s))}${r.s.start && r.s.end ? ` · ${esc(r.s.start)}–${esc(r.s.end)}` : ""}`}</span><span class="rp">${gbp(r.c ? r.c.total : 0)}</span></button>`).join("")
       : `<p class="hint" style="margin:0">No shifts logged in this pay period yet. Tap <b>Log shift</b> to add one.</p>`;
   }
   $("#recent").addEventListener("click", e => { const b = e.target.closest("button[data-date]"); if (b) { openLog(b.dataset.date); show("log"); } });
@@ -161,13 +169,13 @@ import "./scene.js";
     sm.weeks.forEach((w, i) => {
       const x = padL + i * bw + (bw - inner) / 2, tot = w.hourly + w.sleep;
       const yh = y(w.hourly), ys = y(tot);
-      svg += `<rect x="${x}" y="${yh}" width="${inner}" height="${H - padB - yh}" fill="var(--day)" rx="3"/>`;
-      if (w.sleep) svg += `<rect x="${x}" y="${ys}" width="${inner}" height="${yh - ys}" fill="var(--night)" rx="3"/>`;
+      svg += `<rect class="bar" style="--d:${i * 60}ms" x="${x}" y="${yh}" width="${inner}" height="${H - padB - yh}" fill="var(--day)" rx="3"/>`;
+      if (w.sleep) svg += `<rect class="bar" style="--d:${i * 60 + 160}ms" x="${x}" y="${ys}" width="${inner}" height="${yh - ys}" fill="var(--night)" rx="3"/>`;
       svg += `<text class="tot" x="${x + inner / 2}" y="${ys - 6}" text-anchor="middle">${tot ? "£" + Math.round(tot) : ""}</text>`;
       svg += `<text x="${x + inner / 2}" y="${H - padB + 15}" text-anchor="middle">Wk ${i + 1}</text>`;
       svg += `<text x="${x + inner / 2}" y="${H - padB + 28}" text-anchor="middle">${fmt(w.from, { day: "numeric", month: "short" })}</text>`;
     });
-    $("#weekly").innerHTML = svg + "</svg>";
+    $("#weekly").innerHTML = svg + "</svg>"; motion($("#weekly"));
 
     // insights
     const ins = [];
@@ -319,13 +327,13 @@ import "./scene.js";
     const every = pw < 320 ? 14 : 7; // a date a week, or a fortnight when the chart is phone-narrow and they would run into each other
     rows.forEach((r, i) => { if (i % every === 0 || (i === n - 1 && (n - 1) % every >= every / 2)) s += `<text class="axis" x="${x(i)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === n - 1 ? "end" : "middle"}">${fmt(r.date, { day: "numeric", month: "short" })}</text>`; });
     s += `<rect id="cumBand" y="${T}" height="${ph}" fill="var(--day)" fill-opacity=".14" rx="4" style="display:none"/>`;
-    if (prev) s += `<polyline points="${prev.slice(0, n).map((v, i) => `${x(i)},${y(v)}`).join(" ")}" fill="none" stroke="var(--faint)" stroke-width="1.5" stroke-linejoin="round"/>`;
+    if (prev) s += `<polyline class="draw" pathLength="1" points="${prev.slice(0, n).map((v, i) => `${x(i)},${y(v)}`).join(" ")}" fill="none" stroke="var(--faint)" stroke-width="1.5" stroke-linejoin="round"/>`;
     if (solidEnd >= 0) {
       const pts = cum.slice(0, solidEnd + 1).map((v, i) => `${x(i)},${y(v)}`).join(" ");
-      s += `<polygon points="${x(0)},${y(0)} ${pts} ${x(solidEnd)},${y(0)}" fill="var(--day)" fill-opacity=".12"/>`;
-      s += `<polyline points="${pts}" fill="none" stroke="var(--day)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      s += `<polygon class="area" points="${x(0)},${y(0)} ${pts} ${x(solidEnd)},${y(0)}" fill="var(--day)" fill-opacity=".12"/>`;
+      s += `<polyline class="draw" pathLength="1" points="${pts}" fill="none" stroke="var(--day)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
     }
-    if (solidEnd < n - 1) { const st = Math.max(0, solidEnd); s += `<polyline points="${cum.slice(st).map((v, k) => `${x(st + k)},${y(v)}`).join(" ")}" fill="none" stroke="var(--day)" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round"/>`; }
+    if (solidEnd < n - 1) { const st = Math.max(0, solidEnd); s += `<polyline class="late" points="${cum.slice(st).map((v, k) => `${x(st + k)},${y(v)}`).join(" ")}" fill="none" stroke="var(--day)" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round"/>`; }
     if (ti >= 0 && ti < n - 1) {
       s += `<line x1="${x(ti)}" x2="${x(ti)}" y1="${T - 6}" y2="${T + ph}" stroke="var(--ink)" stroke-width="1" stroke-dasharray="2 3"/><text class="axis" x="${x(ti)}" y="${T - 9}" text-anchor="middle">Today</text>`;
       s += `<circle cx="${x(ti)}" cy="${y(cum[ti])}" r="4.5" fill="var(--day)" stroke="var(--surface)" stroke-width="2"/><text class="lbl" x="${x(ti) - 8}" y="${y(cum[ti]) - 9}" text-anchor="end">${gbp0(cum[ti])} earned</text>`;
@@ -334,7 +342,7 @@ import "./scene.js";
     s += `<circle cx="${x(n - 1)}" cy="${y(cum[n - 1])}" r="4.5" fill="var(--day)" stroke="var(--surface)" stroke-width="2"/><text class="lbl" x="${x(n - 1) + 9}" y="${y(cum[n - 1]) + 2}">${gbp0(cum[n - 1])}</text><text class="axis" x="${x(n - 1) + 9}" y="${y(cum[n - 1]) + 15}">${endLbl}</text>`;
     s += `<g id="cumX" style="display:none"><line y1="${T}" y2="${T + ph}" stroke="var(--muted)" stroke-width="1"/><circle r="5" fill="var(--day)" stroke="var(--surface)" stroke-width="2"/></g>`;
     s += `<rect class="hit" x="${L}" y="${T}" width="${pw}" height="${ph}"/></svg>`;
-    $("#cum").innerHTML = s;
+    $("#cum").innerHTML = s; motion($("#cum"));
     const at = ti >= 0 ? ti : solidEnd >= 0 ? solidEnd : -1;
     $("#cumNote").textContent = prev && at >= 0 ? (() => { const dlt = cum[at] - (prev[Math.min(at, prev.length - 1)] || 0); return `${gbp0(Math.abs(dlt))} ${dlt >= 0 ? "ahead of" : "behind"} last period at this point`; })() : "";
     const svg = $("#cum svg"), g = $("#cumX"), hit = svg.querySelector(".hit");
@@ -403,14 +411,14 @@ import "./scene.js";
     let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Earnings by day of the week"><line x1="${L}" x2="${W - L}" y1="${base}" y2="${base}" stroke="var(--line)"/>`;
     agg.forEach((a, i) => {
       const cx = L + i * bw + bw / 2, x0 = cx - inner / 2, tot = a.h + a.s;
-      if (a.h) s += `<rect x="${x0}" y="${y(a.h)}" width="${inner}" height="${base - y(a.h)}" rx="4" fill="var(--day)"/>`;
-      if (a.s) { const top = y(tot), bot = a.h ? y(a.h) - 2 : base; s += `<rect x="${x0}" y="${top}" width="${inner}" height="${Math.max(2, bot - top)}" rx="4" fill="var(--night)"/>`; }
+      if (a.h) s += `<rect class="bar" style="--d:${i * 50}ms" x="${x0}" y="${y(a.h)}" width="${inner}" height="${base - y(a.h)}" rx="4" fill="var(--day)"/>`;
+      if (a.s) { const top = y(tot), bot = a.h ? y(a.h) - 2 : base; s += `<rect class="bar" style="--d:${i * 50 + 160}ms" x="${x0}" y="${top}" width="${inner}" height="${Math.max(2, bot - top)}" rx="4" fill="var(--night)"/>`; }
       s += `<text class="lbl" x="${cx}" y="${(tot ? y(tot) : base) - 7}" text-anchor="middle"${i === best && tot ? ' style="font-size:12px"' : ""}>${tot ? gbp0(tot) : ""}</text>`;
       s += `<text class="axis" x="${cx}" y="${base + 15}" text-anchor="middle" style="${i === best && tot ? "fill:var(--ink);font-weight:700" : ""}">${names[i]}</text><text class="axis" x="${cx}" y="${base + 29}" text-anchor="middle">${a.n} of ${a.days}${bw >= 80 ? " worked" : ""}</text>`;
       const tip = `<div class="t">${full[i]}</div>Worked <b>${a.n}</b> of ${a.days}<br>Hourly <b>${gbp(a.h)}</b> · Sleep-in <b>${gbp(a.s)}</b><br>Total <b>${gbp(tot)}</b>${a.n ? ` · avg <b>${gbp(tot / a.n)}</b> a shift` : ""}`;
       s += `<rect class="hit" x="${L + i * bw}" y="${T - 10}" width="${bw}" height="${ph + 44}" data-tip="${esc(tip)}"/>`;
     });
-    $("#dow").innerHTML = s + "</svg>";
+    $("#dow").innerHTML = s + "</svg>"; motion($("#dow"));
   }
 
   function renderWaterfall(g, d, byKind, net) {
@@ -429,7 +437,7 @@ import "./scene.js";
     let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Waterfall from gross pay to take-home and your spending plan"><line x1="${L}" x2="${W - L}" y1="${y(0)}" y2="${y(0)}" stroke="var(--muted)" stroke-width="1"/>`;
     bars.forEach((b, i) => {
       const cx = L + i * bw + bw / 2, x0 = cx - inner / 2, yt = y(Math.max(b.from, b.to)), yb = y(Math.min(b.from, b.to));
-      s += `<rect x="${x0}" y="${yt}" width="${inner}" height="${Math.max(2, yb - yt)}" rx="4" fill="${b.c}"/>`;
+      s += `<rect class="bar${b.to < b.from && !b.total ? " dn" : ""}" style="--d:${i * 90}ms" x="${x0}" y="${yt}" width="${inner}" height="${Math.max(2, yb - yt)}" rx="4" fill="${b.c}"/>`;
       if (i < n - 1 && !bars[i + 1].total) s += `<line x1="${x0 + inner}" x2="${x0 + bw}" y1="${y(b.to)}" y2="${y(b.to)}" stroke="var(--faint)" stroke-dasharray="2 2"/>`;
       const lblY = b.v >= 0 || b.total ? yt - 6 : yt - 6;
       s += `<text class="lbl" x="${cx}" y="${lblY}" text-anchor="middle">${b.total ? gbp0(b.v) : gbp0(b.v)}</text>`;
@@ -437,7 +445,7 @@ import "./scene.js";
       const pct = g ? ` · ${Math.round((Math.abs(b.v) / g) * 100)}% of gross` : "";
       s += `<rect class="hit" x="${L + i * bw}" y="${T - 14}" width="${bw}" height="${ph + 40}" data-tip="${esc(`<div class="t">${b.tip}</div><b>${b.v < 0 && !b.total ? "−" + gbp(-b.v) : gbp(b.v)}</b>${pct}`)}"/>`;
     });
-    $("#wf").innerHTML = s + "</svg>";
+    $("#wf").innerHTML = s + "</svg>"; motion($("#wf"));
   }
 
   function renderBurn(spent, net, elapsed, total) {
@@ -463,8 +471,10 @@ import "./scene.js";
         return;
       }
       if (!r.s) { h += `<tr class="off clickable${wk ? " wkend" : ""}" data-date="${r.key}"><td>${fmt(r.date, { day: "2-digit", month: "short" })}</td><td>${fmt(r.date, { weekday: "short" })}</td><td></td><td>Day off</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>`; return; }
-      const s = r.s, c = r.c;
-      h += `<tr class="clickable${wk ? " wkend" : ""}" data-date="${r.key}"><td>${fmt(r.date, { day: "2-digit", month: "short" })}</td><td>${fmt(r.date, { weekday: "short" })}</td><td>${s.start && s.end ? `${esc(s.start)}–${esc(s.end)}` : ""}${s.type ? `<br><small>${esc(s.type)}${s.wakingNight ? " + waking night" : ""}</small>` : ""}</td><td>${esc((s.users || []).join(", "))}</td><td>${s.sleepIn ? '<span class="pill sleep">Yes</span>' : "No"}</td><td class="num">${s.dayHours == null || s.dayHours === "" ? "" : hrs(Number(s.dayHours) + (s.wakingNight ? Number(s.wakeHours) || 0 : 0))}</td><td class="num">${s.breakHrs ? hrs(s.breakHrs) : ""}</td><td class="num">${c.net ? hrs(c.net) : ""}</td><td class="num">${c.hourly ? gbp(c.hourly) : ""}</td><td class="num">${c.sleep ? gbp(c.sleep) : ""}</td><td class="num"><b>${gbp(c.total)}</b></td><td><span class="pill ${c.status.toLowerCase()}">${c.status}</span>${hd ? ` <span class="pill holiday${hd.status === "pending" ? " wait" : ""}">Holiday</span>` : ""}</td></tr>`;
+      // one row for each shift: a day with an early at one place and a late at another has two
+      dayParts(r.s).forEach((s, i, all) => { const c = all.length > 1 ? calc(s) : r.c;
+      h += `<tr class="clickable${wk ? " wkend" : ""}${i ? " more" : ""}" data-date="${r.key}" data-slot="${i}"><td>${fmt(r.date, { day: "2-digit", month: "short" })}</td><td>${fmt(r.date, { weekday: "short" })}</td><td>${s.start && s.end ? `${esc(s.start)}–${esc(s.end)}` : ""}${s.type ? `<br><small>${esc(s.type)}${s.wakingNight ? " + waking night" : ""}</small>` : ""}</td><td>${esc((s.users || []).join(", "))}</td><td>${s.sleepIn ? '<span class="pill sleep">Yes</span>' : "No"}</td><td class="num">${s.dayHours == null || s.dayHours === "" ? "" : hrs(Number(s.dayHours) + (s.wakingNight ? Number(s.wakeHours) || 0 : 0))}</td><td class="num">${s.breakHrs ? hrs(s.breakHrs) : ""}</td><td class="num">${c.net ? hrs(c.net) : ""}</td><td class="num">${c.hourly ? gbp(c.hourly) : ""}</td><td class="num">${c.sleep ? gbp(c.sleep) : ""}</td><td class="num"><b>${gbp(c.total)}</b></td><td><span class="pill ${c.status.toLowerCase()}">${c.status}</span>${hd ? ` <span class="pill holiday${hd.status === "pending" ? " wait" : ""}">Holiday</span>` : ""}</td></tr>`;
+      });
     });
     const holPay = holH ? est(holH) : null;
     h += `</tbody><tfoot><tr><td colspan="4">Total · ${t.shifts} shifts</td><td>${t.sleepIns}</td><td class="num">${hrs(t.dayHours)}</td><td class="num">${hrs(t.breaks)}</td><td class="num">${hrs(t.net)}</td><td class="num">${gbp(t.hourly)}</td><td class="num">${gbp(t.sleep)}</td><td class="num">${gbp(t.gross)}</td><td></td></tr>${holDays ? `<tr class="holtot"><td colspan="4">Holiday · ${holDays} day${holDays === 1 ? "" : "s"} (not in the total above)</td><td></td><td></td><td></td><td class="num">${hrs(holH)}</td><td></td><td></td><td class="num">${holPay != null ? `about ${gbp(holPay)}` : ""}</td><td></td></tr>` : ""}</tfoot>`;
@@ -474,7 +484,7 @@ import "./scene.js";
     document.querySelectorAll("#sheet tbody tr").forEach(tr => {
       [...tr.children].forEach((td, i) => { td.dataset.l = heads[i] || ""; if (td.textContent === "No") td.dataset.no = "1"; });
       if (!tr.classList.contains("off") && !tr.classList.contains("hol")) [5, 6, 7].forEach(i => { const td = tr.children[i]; if (td && !td.textContent) td.innerHTML = '<i class="mz" aria-hidden="true">0</i>'; });
-      if (tr.dataset.date && new Date(tr.dataset.date + "T12:00:00").getDay() === 1) tr.classList.add("wkstart");
+      if (tr.dataset.date && !tr.classList.contains("more") && new Date(tr.dataset.date + "T12:00:00").getDay() === 1) tr.classList.add("wkstart");
     });
     document.querySelectorAll("#sheet tfoot tr").forEach(tr => [...tr.children].forEach((td, i) => { if (i) td.dataset.l = heads[i + 3] || ""; }));
     $("#calc").innerHTML = `<div class="hbars">
@@ -494,6 +504,7 @@ import "./scene.js";
     if (!PANES.includes(name)) name = "earnings";
     state.pane = name;
     PANES.forEach(n => { $("#pane-" + n).hidden = n !== name; const b = $("#pill-" + n); b.setAttribute("aria-selected", String(n === name)); b.tabIndex = n === name ? 0 : -1; });
+    $("#pane-" + name).querySelectorAll(".chartmo").forEach(el => el.classList.add("anim")); animSoon();
     try { localStorage.setItem("sb.pane", name); } catch (e) { }
   }
   // ---------- hello, and the money counting up ----------
@@ -530,6 +541,8 @@ import "./scene.js";
     VIEWS.forEach(v => { $("#view-" + v).hidden = v !== view; });
     if (view === "stats") setPane(pane || state.pane);
     if (view === "community") renderCommunity();
+    if (view === "settings") renderAccount();
+    $("#view-" + view).querySelectorAll(".chartmo").forEach(el => el.classList.add("anim")); animSoon();
     document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.view === view)));
     $("#gear").setAttribute("aria-current", view === "settings" ? "page" : "false");
     try { localStorage.setItem("sb.view", view); } catch (e) { }
@@ -544,10 +557,10 @@ import "./scene.js";
     if (!d) return; e.preventDefault(); const n = PANES[(i + d + PANES.length) % PANES.length]; setPane(n); $("#pill-" + n).focus();
   });
   document.addEventListener("click", e => { const g = e.target.closest("[data-gopane]"); if (g) show("stats", g.dataset.gopane); });
-  $("#prev").onclick = () => { state.offset--; render(); };
-  $("#next").onclick = () => { state.offset++; render(); };
+  $("#prev").onclick = () => { state.offset--; animNext = true; render(); };
+  $("#next").onclick = () => { state.offset++; animNext = true; render(); };
   $("#cal").addEventListener("click", e => { const b = e.target.closest("button[data-date]"); if (b) { openLog(b.dataset.date); show("log"); } });
-  $("#sheet").addEventListener("click", e => { const r = e.target.closest("tr[data-date]"); if (r) { openLog(r.dataset.date); show("log"); } });
+  $("#sheet").addEventListener("click", e => { const r = e.target.closest("tr[data-date]"); if (r) { openLog(r.dataset.date, Number(r.dataset.slot) || 0); show("log"); } });
 
   let toastT;
   function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), 3200); }
@@ -735,7 +748,9 @@ import "./scene.js";
     if (fare > 0 && pay > 0) $("#fFareNote").textContent = `After your ${gbp(fare)} bus fare, this shift leaves you ${gbp(pay - fare)} before tax.`;
     const w = $("#restWarn");
     if (!f.date || !worked(f)) { w.hidden = true; return; }
-    const m = new Map(state.shifts); m.set(f.date, f);
+    const clash = sameDayClash(f);
+    if (clash) { w.className = "banner bad"; w.hidden = false; w.textContent = `These times overlap your ${clash.type || "other shift"} on this day (${clash.start}–${clash.end}). Change the times, or open that shift above to edit it.`; return; }
+    const m = new Map(state.shifts); m.set(f.date, dayView(buildDay(withSlot(f))));
     const x = restDay(f.date, m), nx = restDay(ymd(addDays(parse(f.date), 1)), m);
     const ov = overlapOf(f, m);
     if (ov) {
@@ -751,8 +766,11 @@ import "./scene.js";
     w.textContent = (worst === "red" ? "Not resting enough: " : "Watch your rest: ") + ((x.level === worst ? x.reasons[0] : nx.reasons[0]) || x.reasons[0] || nx.reasons[0]) + ".";
   }
 
-  function openLog(date) {
-    const s = state.shifts.get(date);
+  // slot: which shift on the day to open (0 = the first); one past the last opens a new shift on that day
+  function openLog(date, slot = 0) {
+    const parts = partsOf(date);
+    state.slot = Math.max(0, Math.min(Number(slot) || 0, parts.length));
+    const s = parts[state.slot];
     state.editing = date;
     $("#fDate").value = date;
     state.form.users = new Set(s?.users || []);
@@ -785,13 +803,31 @@ import "./scene.js";
     state.nextLogKind = null;
   }
   function shiftLabels() {
-    const date = state.logDate, s = state.shifts.get(date);
+    const date = state.logDate, parts = partsOf(date), n = parts.length, s = parts[state.slot];
+    const day = date ? fmt(parse(date), { weekday: "long", day: "numeric", month: "long" }) : "";
     $("#fDate").value = date; $("#fNotes").value = state.logNotes || "";
-    $("#logTitle").textContent = s ? "Edit shift" : "Log a shift";
-    $("#editNote").hidden = !s;
-    if (s) $("#editNote").textContent = `There is already a shift on ${fmt(parse(date), { weekday: "long", day: "numeric", month: "long" })}. Saving replaces it.`;
+    $("#logTitle").textContent = s ? "Edit shift" : n ? "Add another shift" : "Log a shift";
+    const note = !s && n ? `You already have ${n === 1 ? "a shift" : n + " shifts"} on ${day}. This one is saved alongside, so you can log work at two places on the same day.`
+      : s && n > 1 ? `Shift ${state.slot + 1} of ${n} on ${day}. Your other ${n === 2 ? "shift stays as it is" : "shifts stay as they are"}.` : "";
+    $("#editNote").hidden = !note; $("#editNote").textContent = note;
     $("#delBtn").hidden = !s; $("#delConfirm").hidden = true; $("#formError").hidden = true;
-    $("#saveBtn").textContent = s ? "Save changes" : "Save shift";
+    $("#saveBtn").textContent = s ? "Save changes" : n ? "Add this shift" : "Save shift";
+    renderParts();
+  }
+  // the shifts already on this day, and a button to add another one
+  const partLabel = p => `${esc(p.type || (p.sleepIn ? "Sleep-in" : "Shift"))}${p.start && p.end ? ` <small>${esc(p.start)}–${esc(p.end)}</small>` : ""}${(p.users || []).length ? ` <small>${esc(p.users.join(", "))}</small>` : ""}`;
+  function renderParts() {
+    const box = $("#fParts"), parts = partsOf(state.logDate);
+    if (!parts.length || state.logKind === "holiday") { box.hidden = true; return; }
+    box.innerHTML = `<span class="lbl">Shifts on this day</span><div class="fpartrow">${parts.map((p, i) => `<button type="button" class="fpart" data-slot="${i}" aria-pressed="${i === state.slot}">${partLabel(p)}</button>`).join("")}<button type="button" class="fpart add" data-slot="${parts.length}" aria-pressed="${state.slot === parts.length}"><span aria-hidden="true">+</span> Another shift</button></div>`;
+    box.hidden = false;
+  }
+  $("#fParts").addEventListener("click", e => { const b = e.target.closest("[data-slot]"); if (!b || Number(b.dataset.slot) === state.slot) return; openLog(state.logDate, Number(b.dataset.slot)); });
+  // the day's shifts with the one in the form in its place (or added), and any other shift that day whose times it overlaps
+  const withSlot = f => { const ps = partsOf(f.date); if (f.date === state.logDate && state.slot < ps.length) ps[state.slot] = f; else ps.push(f); return ps; };
+  function sameDayClash(f) {
+    const a = spanOf(f); if (!a) return null;
+    return partsOf(f.date).find((p, i) => { if (f.date === state.logDate && i === state.slot) return false; const b = spanOf({ ...p, date: f.date }); return b && a.st < b.en && b.st < a.en; }) || null;
   }
   // ---------- Log: shift or holiday ----------
   const holidayOn = date => holList().find(h => kindOf(h) === "leave" && ["approved", "pending"].includes(statusOf(h)) && h.from <= date && (h.to || h.from) >= date);
@@ -799,7 +835,7 @@ import "./scene.js";
     state.logKind = k;
     const hol = k === "holiday", h = state.holEditing ? state.holidays.get(state.holEditing) : null;
     $("#fKind").querySelectorAll("[data-k]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.k === k)));
-    $("#logForm").classList.toggle("holmode", hol); $("#fHolBox").hidden = !hol;
+    $("#logForm").classList.toggle("holmode", hol); $("#fHolBox").hidden = !hol; renderParts();
     $("#fDateLbl").textContent = hol ? "First day off" : "Shift date";
     if (!hol) { shiftLabels(); return; }
     if (h) { $("#fDate").value = h.from; $("#fNotes").value = h.note || ""; }
@@ -911,13 +947,13 @@ import "./scene.js";
     e.preventDefault();
     if (state.logKind === "holiday") return saveLogHoliday();
     const s = formShift(); const err = validate(s);
-    if (err) { $("#formError").textContent = err; $("#formError").hidden = false; return; }
+    const clash = !err && sameDayClash(s);
+    if (err || clash) { $("#formError").textContent = err || `These times overlap your ${clash.type || "other shift"} on this day (${clash.start}–${clash.end}). Change the times, or open that shift to edit it.`; $("#formError").hidden = false; return; }
     $("#formError").hidden = true;
     if (!state.db) { $("#formError").textContent = "Saving isn't available. Sign in again, or check that this browser allows site storage."; $("#formError").hidden = false; return; }
     $("#saveBtn").disabled = true;
-    const body = { ...s, updatedAt: new Date().toISOString() };
     try {
-      await S.shifts().doc(s.date).set(body);
+      await S.shifts().doc(s.date).set(buildDay(withSlot(s)));
       const newOnes = s.users.filter(u => !(state.cfg.serviceUsers || []).includes(u));
       if (newOnes.length) { state.cfg.serviceUsers = [...(state.cfg.serviceUsers || []), ...newOnes]; try { await S.main().set({ ...state.cfg }); } catch (e) { } }
       toast(`Shift saved · ${gbp(calc(s).total)}`);
@@ -930,7 +966,7 @@ import "./scene.js";
   });
   $("#delBtn").onclick = () => {
     const h = state.logKind === "holiday" && state.holEditing ? state.holidays.get(state.holEditing) : null;
-    $("#delText").textContent = h ? `Delete your holiday ${h.from === (h.to || h.from) ? `on ${fmt(parse(h.from), { weekday: "long", day: "numeric", month: "long" })}` : `from ${dShort(h.from)} to ${dShort(h.to)}`}? Your holiday balance goes back up.` : `Delete the shift on ${fmt(parse(state.editing), { weekday: "long", day: "numeric", month: "long" })}?`;
+    $("#delText").textContent = h ? `Delete your holiday ${h.from === (h.to || h.from) ? `on ${fmt(parse(h.from), { weekday: "long", day: "numeric", month: "long" })}` : `from ${dShort(h.from)} to ${dShort(h.to)}`}? Your holiday balance goes back up.` : (() => { const ps = partsOf(state.editing), p = ps[state.slot], day = fmt(parse(state.editing), { weekday: "long", day: "numeric", month: "long" }); return ps.length > 1 && p ? `Delete your ${p.type || "shift"}${p.start && p.end ? ` (${p.start}–${p.end})` : ""} on ${day}? Your other ${ps.length === 2 ? "shift" : "shifts"} that day ${ps.length === 2 ? "stays" : "stay"}.` : `Delete the shift on ${day}?`; })();
     $("#delConfirm").hidden = false;
   };
   $("#delNo").onclick = () => { $("#delConfirm").hidden = true; };
@@ -940,7 +976,12 @@ import "./scene.js";
       catch (e) { $("#formError").textContent = "The holiday wasn't deleted. Try again."; $("#formError").hidden = false; }
       return;
     }
-    try { await S.shifts().doc(state.editing).delete(); toast("Shift deleted"); state.editing = null; show("overview"); }
+    try {
+      const ps = partsOf(state.editing);
+      if (ps.length > 1) { ps.splice(state.slot, 1); await S.shifts().doc(state.editing).set(buildDay(ps)); }
+      else await S.shifts().doc(state.editing).delete();
+      toast("Shift deleted"); state.editing = null; show("overview");
+    }
     catch (e) { $("#formError").textContent = "The shift wasn't deleted. Try again."; $("#formError").hidden = false; }
   };
 
@@ -956,7 +997,9 @@ import "./scene.js";
     const holD = holidayDays(); let holH = 0;
     sm.rows.forEach(r => { const s = r.s, c = r.c, hd = holD.get(r.key); if (hd) holH += hd.hours;
       if (hd && !s) { lines.push([r.key, fmt(r.date, { weekday: "short" }), "Holiday", "", "", hd.status === "pending" ? "Holiday (waiting for approval)" : "Holiday", "", "", "", hd.hours ? Math.round(hd.hours * 100) / 100 : "", "", "", "", hd.note ? q(hd.note) : ""].join(",")); return; }
-      lines.push([r.key, fmt(r.date, { weekday: "short" }), s?.type ? q(s.type + (s.wakingNight ? " + waking night" : "")) : "", s?.start || "", s?.end || "", s ? q((s.users || []).join(", ")) : "Day off", s ? (s.sleepIn ? "Y" : "N") : "", s?.dayHours == null ? "" : Number(s.dayHours) + (s.wakingNight ? Number(s.wakeHours) || 0 : 0), s?.breakHrs ?? "", c ? c.net : "", c ? c.hourly.toFixed(2) : "", c ? c.sleep.toFixed(2) : "", c ? c.total.toFixed(2) : "", s?.notes ? q(s.notes) : ""].join(",")); });
+      // one line for each shift on the day
+      (s ? dayParts(s) : [null]).forEach((s, i, all) => { const c = s && all.length > 1 ? calc(s) : r.c;
+      lines.push([r.key, fmt(r.date, { weekday: "short" }), s?.type ? q(s.type + (s.wakingNight ? " + waking night" : "")) : "", s?.start || "", s?.end || "", s ? q((s.users || []).join(", ")) : "Day off", s ? (s.sleepIn ? "Y" : "N") : "", s?.dayHours == null ? "" : Number(s.dayHours) + (s.wakingNight ? Number(s.wakeHours) || 0 : 0), s?.breakHrs ?? "", c ? c.net : "", c ? c.hourly.toFixed(2) : "", c ? c.sleep.toFixed(2) : "", c ? c.total.toFixed(2) : "", s?.notes ? q(s.notes) : ""].join(",")); }); });
     lines.push(["TOTAL", "", "", "", "", "", sm.t.sleepIns, sm.t.dayHours, sm.t.breaks, sm.t.net, sm.t.hourly.toFixed(2), sm.t.sleep.toFixed(2), sm.t.gross.toFixed(2), ""].join(","));
     if (holH) lines.push(["HOLIDAY HOURS", "", "", "", "", "", "", "", "", Math.round(holH * 100) / 100, "", "", "", "Not in the total above"].join(","));
     return { text: lines.join("\n"), name: `Timesheet_${(name || "worker").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "")}_${ymd(p.start)}_to_${ymd(p.end)}.csv` };
@@ -972,7 +1015,7 @@ import "./scene.js";
     // app: "Shiftbook" is the backup format's label from before the rename to Shiftbuck; kept so old and new backups match
     const data = {
       exportedAt: new Date().toISOString(), app: "Shiftbook", schemaVersion: 1, config: state.cfg, money: state.money,
-      shifts: [...state.shifts.values()].sort((a, b) => a.date.localeCompare(b.date)), spend: Object.fromEntries(state.spend), payslips: Object.fromEntries(state.payslips), holidays: Object.fromEntries(state.holidays || new Map())
+      shifts: [...state.raw.values()].sort((a, b) => a.date.localeCompare(b.date)), spend: Object.fromEntries(state.spend), payslips: Object.fromEntries(state.payslips), holidays: Object.fromEntries(state.holidays || new Map())
     };
     try { await state.downloads.save({ filename: `Shiftbuck_backup_${todayStr}.json`, data: JSON.stringify(data, null, 2) }); } catch (e) { if (e?.code !== "cancelled") toast("The backup wasn't saved"); }
   };
@@ -1035,6 +1078,41 @@ import "./scene.js";
     // a new shift opened before settings loaded picks up the usual fare
     if (state.editing && !state.shifts.has(state.editing) && !(Number($("#fFare").value) > 0) && Number(state.cfg.busFare) > 0) { $("#fFare").value = state.cfg.busFare; preview(); }
   }
+  // ---------- Settings: the account ----------
+  // Email, how the person signs in, and when they joined; then a way to change the password
+  async function renderAccount() {
+    const A = window.SBAuth; if (!A || !A.accountInfo) return;
+    const a = await A.accountInfo();
+    const how = { email: "Email", password: "Email and password", code: "Email code", google: "Google", apple: "Apple", phone: "Phone" };
+    const methods = [...new Set((a.methods || []).map(m => how[m] || m))].join(", ");
+    const day = v => v ? new Date(v).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
+    const row = (k, v) => v ? `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>` : "";
+    $("#acctInfo").innerHTML = row(a.email ? "Email" : "Phone", a.email || (a.phone || "").replace(/^\+44(\d{4})(\d{6})$/, "0$1 $2")) + row("Signs in with", methods)
+      + row("Member since", day(a.since)) + row("Last signed in", day(a.lastIn)) + (a.mode !== "supabase" ? row("Saved", "In this browser only (demo mode)") : "");
+    $("#pwBox").hidden = !a.canPassword;
+  }
+  const pwMsg = (kind, text) => { const m = $("#pwMsg"); m.className = "banner " + kind; m.textContent = text; m.hidden = !text; };
+  $("#pwShow").addEventListener("change", e => { ["#pwNew", "#pwNew2"].forEach(q => { $(q).type = e.target.checked ? "text" : "password"; }); });
+  $("#pwForm").addEventListener("input", () => { if ($("#pwMsg").classList.contains("bad")) pwMsg("", ""); });
+  $("#pwForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const pw = $("#pwNew").value, code = $("#pwCodeRow").hidden ? "" : $("#pwCode").value.trim();
+    if (!pw) { pwMsg("bad", "Type a new password."); $("#pwNew").focus(); return; }
+    if (pw !== $("#pwNew2").value) { pwMsg("bad", "The two passwords don't match. Type them again."); $("#pwNew2").focus(); return; }
+    if (!$("#pwCodeRow").hidden && !code) { pwMsg("bad", "Type the code we emailed you."); $("#pwCode").focus(); return; }
+    $("#pwSave").disabled = true;
+    try {
+      const r = await window.SBAuth.changePassword(pw, code);
+      if (r.needCode) { $("#pwCodeRow").hidden = false; pwMsg("info", "To keep your account safe, we've emailed you a code. Type it below, then press Change password again."); $("#pwCode").focus(); }
+      else if (r.error) pwMsg("bad", r.error);
+      else { $("#pwForm").reset(); ["#pwNew", "#pwNew2"].forEach(q => { $(q).type = "password"; }); $("#pwCodeRow").hidden = true; pwMsg("ok", "Password changed. Use it next time you sign in with your email."); toast("Password changed"); renderAccount(); }
+    } catch (e2) { pwMsg("bad", "Your password didn't change. Check your connection and try again."); }
+    finally { $("#pwSave").disabled = false; }
+  });
+  // Help: the team thread, which lives with Community messages
+  $("#contactTeam").onclick = () => { show("community"); cmOpen({ kind: "team" }); };
+
+  $("#pfEdit").onclick = () => { $("#workCard").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); setTimeout(() => $("#sName").focus({ preventScroll: true }), 350); };
   $("#setForm").addEventListener("submit", async e => {
     e.preventDefault();
     if (!state.db) { toast("Settings can't be saved in this view"); return; }
@@ -1042,7 +1120,7 @@ import "./scene.js";
       workType: $("#sWork").value || "care", shiftTypes: (stDraft || shiftTypes()).map(stClean) };
     const bad = next.shiftTypes.find(t => t.paid === "both" && !(t.hours > 0)) || next.shiftTypes.find(t => t.paid !== "sleep" && t.breakHrs >= (typeHours(t) || 0));
     if (bad) { toast(`Check the hours and break for "${bad.name}"`); return; }
-    try { await S.main().set({ ...state.cfg, ...next }); toast("Settings saved"); } catch (e2) { toast("Settings didn't save"); }
+    try { await S.main().set({ ...state.cfg, ...next }); toast("Changes saved"); } catch (e2) { toast("Your changes didn't save. Try again."); }
   });
 
   // Rename a workplace everywhere: the list in settings and every shift that names it
@@ -1055,9 +1133,9 @@ import "./scene.js";
     $("#rnBtn").disabled = true;
     try {
       let n = 0;
-      for (const [k, s] of state.shifts) {
-        if (!(s.users || []).includes(from)) continue;
-        await S.shifts().doc(k).set({ ...s, users: [...new Set(s.users.map(u => (u === from ? to : u)))], updatedAt: new Date().toISOString() }); n++;
+      for (const [k, raw] of state.raw) {
+        if (!dayParts(raw).some(p => (p.users || []).includes(from))) continue;
+        await S.shifts().doc(k).set(buildDay(dayParts(raw).map(p => ({ ...p, users: [...new Set((p.users || []).map(u => (u === from ? to : u)))] })))); n++;
       }
       const list = [...new Set((state.cfg.serviceUsers || []).map(u => (u === from ? to : u)))];
       const next = { ...state.cfg, serviceUsers: list.includes(to) ? list : [...list, to] };
@@ -1081,9 +1159,9 @@ import "./scene.js";
     rmReset(); $("#rmBtn").disabled = true;
     try {
       let n = 0;
-      for (const [k, s] of state.shifts) {
-        if (!(s.users || []).includes(from)) continue;
-        await S.shifts().doc(k).set({ ...s, users: s.users.filter(u => u !== from), updatedAt: new Date().toISOString() }); n++;
+      for (const [k, raw] of state.raw) {
+        if (!dayParts(raw).some(p => (p.users || []).includes(from))) continue;
+        await S.shifts().doc(k).set(buildDay(dayParts(raw).map(p => ({ ...p, users: (p.users || []).filter(u => u !== from) })))); n++;
       }
       const next = { ...state.cfg, serviceUsers: (state.cfg.serviceUsers || []).filter(u => u !== from) };
       if (next.userPlaces && next.userPlaces[from] != null) { const m = { ...next.userPlaces }; delete m[from]; next.userPlaces = m; }
@@ -1898,8 +1976,30 @@ import "./scene.js";
       Object.defineProperty(el, "innerHTML", { configurable: true, get() { return d.get.call(this); }, set(v) { if (this._h === v) return; this._h = v; d.set.call(this, v); } });
     });
   })();
+  // Community is "coming soon" until config.js says communityOpen: true. Until then the tab shows what's planned,
+  // and the messages with the Shiftbuck team (support) keep working; posts, spaces and carer-to-carer messages wait.
+  const CM_LIVE = !!(window.SHIFTBOOK_CONFIG || {}).communityOpen;
+  document.body.classList.toggle("cmsoon", !CM_LIVE);
+  function renderSoon() {
+    const on = !!(state.profile && state.profile.notifyCommunity);
+    $("#cmNotifyRow").hidden = on; $("#cmNotifyDone").hidden = !on;
+  }
+  $("#cmNotify").onclick = async () => {
+    if (!S) { toast("Sign in again to save this"); return; }
+    $("#cmNotify").disabled = true;
+    try { await S.profile().set({ ...(state.profile || {}), notifyCommunity: new Date().toISOString() }); state.profile = { ...(state.profile || {}), notifyCommunity: true }; renderSoon(); toast("You're on the list"); }
+    catch (e) { toast("That didn't save. Try again."); }
+    finally { $("#cmNotify").disabled = false; }
+  };
   function renderCommunity() {
     if (!$("#view-community")) return;
+    $("#cmSoon").hidden = CM_LIVE;
+    if (!CM_LIVE) {
+      renderSoon();
+      $("#cmJoin").hidden = true; $("#cmMain").hidden = false; cm.pane = "msgs";
+      $("#cmPaneFeed").hidden = true; $("#cmPaneMsgs").hidden = false;
+      cmFabSync(); renderMessages(); return;
+    }
     const me = cmMe(), joined = !!me.nick;
     $("#cmJoin").hidden = joined; $("#cmMain").hidden = !joined;
     $("#cmPaneFeed").hidden = cm.pane !== "feed"; $("#cmPaneMsgs").hidden = cm.pane !== "msgs";
@@ -1991,7 +2091,8 @@ import "./scene.js";
         h += `<div class="cmsect">Carers writing to the team</div>`;
         h += (f.inbox || []).length ? f.inbox.map(x => cmRow("inbox:" + x.pid, cmInitial(x.nick), x.nick || "Carer", cmLast(x.last) || x.area || "", x.unread)).join("") : `<div class="cmempty">No messages from carers yet.</div>`;
       }
-      if (f.canDM) {
+      if (!CM_LIVE) { /* carer-to-carer messages open with the community */ }
+      else if (f.canDM) {
         h += `<div class="cmsect">Carers</div>`;
         h += (f.dms?.threads || []).length ? f.dms.threads.map(x => cmRow("dm:" + x.pid, cmInitial(x.nick), x.nick || "Carer", cmLast(x.last), x.unread)).join("") : `<p class="hint" style="margin:0">To message a carer, tap their nickname on a post.</p>`;
       } else {
@@ -2553,7 +2654,9 @@ import "./scene.js";
       if (!typingSpend) { state.spend = new Map(snap.docs.map(d => [d.id, d.data()])); render(); }
     }, () => { });
     S.shifts().limit(1000).onSnapshot(snap => {
-      state.shifts = new Map(snap.docs.map(d => [d.id, d.data()]).filter(([, v]) => v && v.date)); // skip a row caught mid-delete
+      // state.raw is each day as saved; state.shifts is what the rest of the app reads: one view per day, with every shift that day added up (see dayView)
+      state.raw = new Map(snap.docs.map(d => [d.id, d.data()]).filter(([, v]) => v && v.date)); // skip a row caught mid-delete
+      state.shifts = new Map([...state.raw].map(([k, v]) => [k, dayView(v)]));
       state.loaded = true; render(); cleanSeeds();
     }, e => { setSync("bad", e?.code === "revoked" ? "Access to this Shiftbuck changed" : "Live updates stopped. Reload to reconnect"); });
   })();
