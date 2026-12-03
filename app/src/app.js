@@ -552,7 +552,7 @@ import "./scene.js";
     window.scrollTo({ top: 0 });
     countUp($("#view-" + view));
   }
-  document.querySelectorAll("[data-view],[data-go]").forEach(b => b.addEventListener("click", () => { const v = b.dataset.view || b.dataset.go; if (v === "log" && !state.editing) openLog(todayStr); show(v); }));
+  document.querySelectorAll("[data-view],[data-go]").forEach(b => b.addEventListener("click", () => { const v = b.dataset.view || b.dataset.go; if (v === "log" && !state.editing) openLog(todayStr, "new"); show(v); }));
   // pills, and the links on Overview that jump to a pane
   $("#pills").addEventListener("click", e => { const b = e.target.closest("[data-pane]"); if (b) setPane(b.dataset.pane); });
   $("#pills").addEventListener("keydown", e => {
@@ -720,9 +720,11 @@ import "./scene.js";
   $("#fDate").addEventListener("change", () => {
     const v = $("#fDate").value; if (!v) return;
     if (state.logKind === "holiday") { if (!$("#fHolTo").value || $("#fHolTo").value < v) $("#fHolTo").value = v; logHolCalc(); return; }
-    // a new shift moved to an empty day keeps what's been filled in; a day with a shift or holiday opens that instead
-    if (!state.shifts.has(state.logDate) && !state.shifts.has(v) && !holidayOn(v)) { state.editing = v; state.logDate = v; state.logNotes = $("#fNotes").value; shiftLabels(); preview(); return; }
-    openLog(v);
+    // a new shift keeps what's been filled in when its date changes, and is added alongside any shift already on
+    // that day; a holiday day opens the holiday; an existing shift moved to another day opens that day's shifts
+    const isNew = state.isNew;
+    if (isNew && !holidayOn(v)) { state.editing = v; state.logDate = v; state.slot = partsOf(v).length; state.logNotes = $("#fNotes").value; shiftLabels(); preview(); return; }
+    openLog(v, isNew ? "new" : 0);
   });
 
   // "Usual" fare button follows the bus fare saved in settings
@@ -770,9 +772,14 @@ import "./scene.js";
   }
 
   // slot: which shift on the day to open (0 = the first); one past the last opens a new shift on that day
+  // slot "new" = a fresh shift added alongside any already on that day (Log shift button, picking a new date);
+  // a number = that shift, for editing (tapping a day in the calendar, recent shifts or the timesheet)
   function openLog(date, slot = 0) {
     const parts = partsOf(date);
-    state.slot = Math.max(0, Math.min(Number(slot) || 0, parts.length));
+    state.slot = slot === "new" ? parts.length : Math.max(0, Math.min(Number(slot) || 0, parts.length));
+    // a new shift stays new even if the day's shifts arrive or change while the form is open, so saving it never
+    // overwrites a shift already on that day
+    state.isNew = state.slot >= parts.length;
     const s = parts[state.slot];
     state.editing = date;
     $("#fDate").value = date;
@@ -806,7 +813,7 @@ import "./scene.js";
     state.nextLogKind = null;
   }
   function shiftLabels() {
-    const date = state.logDate, parts = partsOf(date), n = parts.length, s = parts[state.slot];
+    const date = state.logDate, parts = partsOf(date), n = parts.length, s = state.isNew ? undefined : parts[state.slot];
     const day = date ? fmt(parse(date), { weekday: "long", day: "numeric", month: "long" }) : "";
     $("#fDate").value = date; $("#fNotes").value = state.logNotes || "";
     $("#logTitle").textContent = s ? "Edit shift" : n ? "Add another shift" : "Log a shift";
@@ -822,15 +829,15 @@ import "./scene.js";
   function renderParts() {
     const box = $("#fParts"), parts = partsOf(state.logDate);
     if (!parts.length || state.logKind === "holiday") { box.hidden = true; return; }
-    box.innerHTML = `<span class="lbl">Shifts on this day</span><div class="fpartrow">${parts.map((p, i) => `<button type="button" class="fpart" data-slot="${i}" aria-pressed="${i === state.slot}">${partLabel(p)}</button>`).join("")}<button type="button" class="fpart add" data-slot="${parts.length}" aria-pressed="${state.slot === parts.length}"><span aria-hidden="true">+</span> Another shift</button></div>`;
+    box.innerHTML = `<span class="lbl">Shifts on this day</span><div class="fpartrow">${parts.map((p, i) => `<button type="button" class="fpart" data-slot="${i}" aria-pressed="${!state.isNew && i === state.slot}">${partLabel(p)}</button>`).join("")}<button type="button" class="fpart add" data-slot="new" aria-pressed="${!!state.isNew}"><span aria-hidden="true">+</span> Another shift</button></div>`;
     box.hidden = false;
   }
-  $("#fParts").addEventListener("click", e => { const b = e.target.closest("[data-slot]"); if (!b || Number(b.dataset.slot) === state.slot) return; openLog(state.logDate, Number(b.dataset.slot)); });
+  $("#fParts").addEventListener("click", e => { const b = e.target.closest("[data-slot]"); if (!b) return; const nw = b.dataset.slot === "new"; if (nw ? state.isNew : !state.isNew && Number(b.dataset.slot) === state.slot) return; openLog(state.logDate, nw ? "new" : Number(b.dataset.slot)); });
   // the day's shifts with the one in the form in its place (or added), and any other shift that day whose times it overlaps
-  const withSlot = f => { const ps = partsOf(f.date); if (f.date === state.logDate && state.slot < ps.length) ps[state.slot] = f; else ps.push(f); return ps; };
+  const withSlot = f => { const ps = partsOf(f.date); if (f.date === state.logDate && !state.isNew && state.slot < ps.length) ps[state.slot] = f; else ps.push(f); return ps; };
   function sameDayClash(f) {
     const a = spanOf(f); if (!a) return null;
-    return partsOf(f.date).find((p, i) => { if (f.date === state.logDate && i === state.slot) return false; const b = spanOf({ ...p, date: f.date }); return b && a.st < b.en && b.st < a.en; }) || null;
+    return partsOf(f.date).find((p, i) => { if (f.date === state.logDate && !state.isNew && i === state.slot) return false; const b = spanOf({ ...p, date: f.date }); return b && a.st < b.en && b.st < a.en; }) || null;
   }
   // ---------- Log: shift or holiday ----------
   const holidayOn = date => holList().find(h => kindOf(h) === "leave" && ["approved", "pending"].includes(statusOf(h)) && h.from <= date && (h.to || h.from) >= date);
@@ -2763,7 +2770,7 @@ import "./scene.js";
   // ---------- boot ----------
   try { state.pane = localStorage.getItem("sb.pane") || "earnings"; const v = localStorage.getItem("sb.view"); if (v && v !== "log") show(v); } catch (e) { }
   if (!document.body.dataset.view) document.body.dataset.view = state.view || "overview"; // so the bottom menu highlights the first screen too
-  openLog(todayStr); fillSettings(); render();
+  openLog(todayStr, "new"); fillSettings(); render();
   // Draw the charts again when their width changes: a screen or pane opening (hidden charts have no width), a phone turning, a window resizing
   if ("ResizeObserver" in window) {
     let raf = 0;
