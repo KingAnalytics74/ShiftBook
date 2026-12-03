@@ -15,6 +15,8 @@
  *   SBAuth.client          the Supabase client (null in demo mode)
  *   SBAuth.signOut()       signs out and reloads
  *   SBAuth.deleteAccount() deletes the account itself (after app.js has deleted the data)
+ *   SBAuth.accountInfo()   { email, phone, methods, since, lastIn, canPassword } for Settings
+ *   SBAuth.changePassword(pw, code?)  { ok } | { error } | { needCode } (Supabase's "secure password change" emails a code)
  */
 (function () {
   const CFG = window.SHIFTBOOK_CONFIG || {};
@@ -600,6 +602,34 @@
     if (pz && pzc) { pz.onclick = () => { pzc.hidden = false; pz.hidden = true; }; $("#pauseNo").onclick = () => { pzc.hidden = true; pz.hidden = false; }; $("#pauseYes").onclick = async () => { $("#pauseYes").disabled = true; try { await pauseAccount(); } catch (e) { $("#pauseYes").disabled = false; alertBox("That didn't work. Check your connection and try again."); } }; }
   }
   const alertBox = m => { const e = $("#pauseErr"); if (e) { e.textContent = m; e.hidden = false; } };
-  window.SBAuth = { mode, client, session: () => sessionP, signOut, pauseAccount, deleteAccount, get user() { return current; } };
+  // ---- account details and password, for Settings ----
+  // What Settings shows about the account: the email or phone, how the person signs in, and when they joined.
+  async function accountInfo() {
+    const base = { email: current?.email || null, phone: current?.phone || null, mode, methods: [], since: null, lastIn: null, canPassword: !!(current && current.email) };
+    if (mode !== "supabase") { base.methods = [(store.get(PWS) || {})[current?.email] ? "password" : "code"]; return base; }
+    try {
+      const { data } = await client.auth.getUser(), u = data && data.user; if (!u) return base;
+      const prov = (u.app_metadata && u.app_metadata.providers) || [u.app_metadata?.provider].filter(Boolean);
+      return { ...base, email: u.email || base.email, phone: u.phone ? "+" + String(u.phone).replace(/^\+/, "") : base.phone, methods: prov, since: u.created_at || null, lastIn: u.last_sign_in_at || null, canPassword: !!u.email };
+    } catch (e) { return base; }
+  }
+  // Set a new password (or a first one, for someone who signs in with Google or a code).
+  // Returns { ok } or { error: "words to show" } or { needCode: true } when Supabase wants the code it just emailed.
+  async function changePassword(pw, code) {
+    const email = current?.email || "";
+    if (!email) return { error: "Passwords work with an email address. Your account signs in with your phone number." };
+    const bad = pwProblem(pw, email); if (bad) return { error: bad };
+    if (mode !== "supabase") { await demoSetPw(email, pw); return { ok: true }; }
+    const { error } = await client.auth.updateUser(code ? { password: pw, nonce: code.trim() } : { password: pw });
+    if (!error) return { ok: true };
+    const m = `${error.code || ""} ${error.message || ""}`;
+    if (/reauthenticat/i.test(m)) { const r = await client.auth.reauthenticate(); return r.error ? { error: "We couldn't send you a code. Try again in a minute." } : { needCode: true }; }
+    if (/same_password|different from the old/i.test(m)) return { error: "That's the password you have now. Choose a new one." };
+    if (/weak_password|pwned|leaked/i.test(m)) return { error: "That password has appeared in a data breach somewhere, so it's easy to guess. Try three random words." };
+    if (/nonce|otp|expired|invalid/i.test(m) && code) return { error: "That code didn't work. Check it, or ask for a new one." };
+    return { error: "Your password didn't change. Check your connection and try again." };
+  }
+
+  window.SBAuth = { mode, client, session: () => sessionP, signOut, pauseAccount, deleteAccount, accountInfo, changePassword, get user() { return current; } };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();
