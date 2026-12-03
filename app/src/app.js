@@ -30,6 +30,7 @@ import { FIXED_SHIFTS, checkShiftName, paidFor, workKind } from "./core/shiftNam
 import { mountAreaPicker } from "./area-picker.js";
 import "./timepicker.js";
 import { dragSheet, swipeTabs, swipePages } from "./fluid.js";
+import { createPay } from "./support-pay.js";
 import "./datepicker.js";
 import "./scene.js";
 
@@ -1228,12 +1229,15 @@ import "./scene.js";
   }
 
   // ---------- support Shiftbuck ----------
-  // A one-off payment link (config.supportUrl: a Stripe Payment Link where people choose the amount). Without one, none of this shows.
+  // Pay inside the app (config.stripePublishableKey: amounts, then Apple Pay, Google Pay or a card, in this sheet; see
+  // src/support-pay.js and api/support-intent.js), or, failing that, a payment page link (config.supportUrl). With neither,
+  // none of this shows.
   // The prompt comes up after a payslip check, or in the last days of a pay period (and the first days of the next) once a few
   // shifts are logged. At most once for each period and each payslip, and not within 3 weeks of the last one unless a payslip
   // check has just found money missing. It only claims money Shiftbuck actually spotted: the amount logged shifts came to above
-  // a saved payslip. "Don't ask me again" stops it; following the link pauses it for six months.
-  const SUPPORT_URL = (window.SHIFTBOOK_CONFIG || {}).supportUrl || "";
+  // a saved payslip. "Don't ask me again" stops it; paying (or following the link) pauses it for six months.
+  const SUPCFG = window.SHIFTBOOK_CONFIG || {};
+  const SUPPORT_URL = SUPCFG.supportUrl || "", PAY_PK = SUPCFG.stripePublishableKey || "", SUPPORT_ON = !!(PAY_PK || SUPPORT_URL);
   const supGet = () => { try { return JSON.parse(localStorage.getItem("sb.support") || "{}"); } catch (e) { return {}; } };
   const supSet = o => { try { localStorage.setItem("sb.support", JSON.stringify({ ...supGet(), ...o })); } catch (e) { } };
   const DAY = 864e5;
@@ -1250,7 +1254,7 @@ import "./scene.js";
   }
   const span = p => `${fmt(p.start, { day: "numeric", month: "short" })} – ${fmt(p.end, { day: "numeric", month: "short" })}`;
   function renderSupport() {
-    const on = !!SUPPORT_URL; $("#sideSup").hidden = !on; $("#sideSupMini").hidden = !on; $("#supCard").hidden = !on; if (!on) return;
+    const on = SUPPORT_ON; $("#sideSup").hidden = !on; $("#sideSupMini").hidden = !on; $("#supCard").hidden = !on; if (!on) return;
     const sp = spotted();
     $("#sideSupMiniTxt").textContent = sp.total >= 1 ? `${gbp0(sp.total)} spotted on your payslips` : "";
     $("#sideSupHead").textContent = sp.total >= 1 ? `${gbp0(sp.total)} spotted on your payslips` : "Shiftbuck is free";
@@ -1261,7 +1265,7 @@ import "./scene.js";
   }
   const supDlg = $("#supDlg");
   function supportPrompt(kind, key) {
-    if (!SUPPORT_URL || !supDlg || !supDlg.showModal || supDlg.open || state.needsSetup || state.view === "log" || document.body.classList.contains("authing")) return false;
+    if (!SUPPORT_ON || !supDlg || !supDlg.showModal || supDlg.open || state.needsSetup || state.view === "log" || document.body.classList.contains("authing")) return false;
     const st = supGet(), now = Date.now(), seen = st.seen || [], id = kind[0] + ":" + key;
     if (st.never || (st.gave && now - st.gave < 182 * DAY) || seen.includes(id)) return false;
     const F = [], fact = (b, t) => F.push(`<li><b>${b}</b><span>${t}</span></li>`);
@@ -1292,32 +1296,86 @@ import "./scene.js";
       if (t.breaks) fact(`${hrs(t.breaks)} hrs`, `of unpaid breaks, worth ${gbp(t.breaks * state.cfg.hourlyRate)}`);
       if (sp.total >= 1) fact(gbp(sp.total), "spotted on your payslips in the last year");
     }
-    $("#supKick").textContent = kick; $("#supTitle").textContent = title; $("#supTxt").textContent = txt;
-    $("#supFig").textContent = fig; $("#supFig").hidden = !fig;
-    $("#supFacts").innerHTML = F.join(""); $("#supFacts").hidden = !F.length;
     supSet({ at: now, seen: [...seen, id].slice(-24) });
-    supDlg.returnValue = ""; supDlg.showModal();
+    openSheet({ kick, fig, title, txt, facts: F.join(""), prompt: true });
     return true;
+  }
+  // the sheet: what Shiftbuck did (from a prompt) or a plain ask (from a Support button), then the way to pay
+  let payer = null;
+  const penceTxt = p => "£" + (p % 100 ? (p / 100).toFixed(2) : String(p / 100));
+  function openSheet({ kick = "", fig = "", title, txt, facts = "", prompt }) {
+    $("#supKick").textContent = kick; $("#supKick").hidden = !kick; $("#supTitle").textContent = title; $("#supTxt").textContent = txt;
+    $("#supFig").textContent = fig; $("#supFig").hidden = !fig;
+    $("#supFacts").innerHTML = facts; $("#supFacts").hidden = !facts;
+    $("#supAsk").hidden = !prompt; $("#supNever").hidden = !prompt; $("#supLater").textContent = prompt ? "Not now" : "Close";
+    $("#supAbout").hidden = false; $("#supFoot").hidden = false; $("#supFine").hidden = false; $("#payDone").hidden = true;
+    $("#payBox").hidden = !PAY_PK; $("#supLinkActs").hidden = !!PAY_PK;
+    supDlg.classList.toggle("paying", !!PAY_PK);
+    supDlg.returnValue = ""; supDlg.showModal();
+    if (PAY_PK) {
+      if (!payer) payer = createPay({
+        box: $("#payBox"), amts: $("#payAmts"), otherRow: $("#payOtherRow"), other: $("#payOther"), wallet: $("#payWallet"),
+        cardBox: $("#payCardBox"), cardEl: $("#payCardEl"), cardGo: $("#payCardGo"), cardShow: $("#payCardShow"), msg: $("#payMsg")
+      }, {
+        pk: PAY_PK, endpoint: SUPCFG.supportEndpoint || "/api/support-intent", amounts: SUPCFG.supportAmounts, start: 3,
+        returnUrl: location.origin + location.pathname + "?support=thanks",
+        dark: () => document.documentElement.dataset.theme === "dark", onPaid: paid
+      });
+      payer.reset(); payer.open();
+    }
+  }
+  function paid(pence) {
+    const st = supGet(); supSet({ gave: Date.now(), paid: (st.paid || 0) + pence });
+    ["#supAbout", "#supAsk", "#payBox", "#supFoot", "#supFine"].forEach(s => { $(s).hidden = true; });
+    $("#payDoneHead").textContent = `Thank you for the ${penceTxt(pence)}`;
+    $("#payDone").hidden = false; $("#payDone").focus();
+  }
+  function openAsk() {
+    const sp = spotted();
+    openSheet({
+      title: "Support Shiftbuck", prompt: false,
+      fig: sp.total >= 1 ? gbp(sp.total) : "",
+      kick: sp.total >= 1 ? "Spotted on your payslips in the last year" : "",
+      txt: "Shiftbuck is free, with no adverts and no selling your data. Pick an amount and pay with Apple Pay, Google Pay or a card, right here."
+    });
   }
   // end of a pay period: the last 3 days of this one, or the first 5 of the next, once at least 4 shifts are logged
   function supportCheck() {
-    if (!SUPPORT_URL) return;
+    if (!SUPPORT_ON) return;
     const today = parse(todayStr), cur = periodFor(today, 0), prev = periodFor(today, -1);
     const left = Math.round((cur.end - today) / DAY), since = Math.round((today - prev.end) / DAY);
     const p = left <= 2 ? cur : since <= 5 ? prev : null;
     if (p && summarise(p).t.shifts >= 4) supportPrompt("period", ymd(p.start));
   }
+  const payBusy = () => $("#payBox").classList.contains("busy");
   if (supDlg) {
     supDlg.addEventListener("close", () => { if (supDlg.returnValue === "never") { supSet({ never: true }); toast("Shiftbuck won't ask again. Support is in Settings if you change your mind."); } });
-    supDlg.addEventListener("click", e => { if (e.target === supDlg) supDlg.close("later"); }); // a tap on the backdrop
+    supDlg.addEventListener("cancel", e => { if (payBusy()) e.preventDefault(); }); // Esc mid-payment would hide a payment that's still going
+    supDlg.addEventListener("click", e => { if (e.target === supDlg && !payBusy()) supDlg.close("later"); }); // a tap on the backdrop
+    // on a phone the sheet drags down to close, from its handle or its top half
+    dragSheet(supDlg, [$("#supGrab"), $("#supAbout")], { dismiss: () => setTimeout(() => supDlg.close("later"), 200), enabled: () => matchMedia("(max-width:559px)").matches && !payBusy() });
   }
-  document.addEventListener("click", e => {
-    const b = e.target.closest("[data-support]"); if (!b || !SUPPORT_URL) return;
+  function openLink() {
     window.open(SUPPORT_URL, "_blank", "noopener");
     supSet({ gave: Date.now() });
     if (supDlg && supDlg.open) supDlg.close("gave");
     toast("Thank you. The payment page opened in a new tab.");
+  }
+  document.addEventListener("click", e => {
+    if (e.target.closest("[data-support-link]")) { if (SUPPORT_URL) openLink(); return; }
+    const b = e.target.closest("[data-support]"); if (!b || !SUPPORT_ON) return;
+    if (PAY_PK) openAsk(); else openLink();
   });
+  // back from a card payment that needed a bank check (3-D Secure) on another page
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.get("support") === "thanks") {
+      if (q.get("redirect_status") === "succeeded") { supSet({ gave: Date.now() }); setTimeout(() => toast("Thank you. Your payment went through."), 600); }
+      else if (q.get("redirect_status")) setTimeout(() => toast("The payment didn't go through. Nothing was taken."), 600);
+      ["support", "payment_intent", "payment_intent_client_secret", "redirect_status"].forEach(k => q.delete(k));
+      history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash);
+    }
+  } catch (e) { }
 
   // ---------- payslip check ----------
   // A payslip is stored against the Shiftbuck pay period it covers (doc id = period start date).

@@ -1732,3 +1732,58 @@ body.cmsoon #cmMsgs #cmThread:not([hidden]) .cmbubbles{min-height:320px}
   .sidelog{min-height:40px;margin:8px 0 4px}
   .period{padding:8px!important}
 }
+
+/* ================= support: paying inside the sheet =================
+   Amount chips, then the Apple Pay / Google Pay button (Stripe's), then a card form only if the device has no wallet. */
+.supgrab{display:none}
+.paybox{display:flex;flex-direction:column;gap:12px;margin:2px 0 14px}
+.payamts{display:grid;grid-template-columns:repeat(auto-fit,minmax(56px,1fr));gap:8px}
+.payamts button{min-height:52px;border-radius:14px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);font:700 18px/1 var(--f-display);font-variant-numeric:tabular-nums;cursor:pointer;transition:border-color .15s,background-color .15s,transform .25s var(--m-spring)}
+.payamts button[data-amt="other"]{font-size:14px}
+.payamts button[aria-checked="true"]{border-color:var(--brand);background:var(--brand);color:#fff;animation:wpop .4s var(--m-spring)}
+:root[data-theme="dark"] .payamts button[aria-checked="true"]{border-color:var(--hero-accent);background:var(--hero-accent);color:#1B1D4E}
+.payamts button:active{transform:scale(.94)}
+.payamts button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.payother{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px}
+.payother label{font-weight:600;font-size:14px}
+.payin{display:flex;align-items:center;gap:4px;height:48px;padding:0 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface)}
+.payin:focus-within{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 25%,transparent)}
+.payin span{font:700 18px/1 var(--f-display);color:var(--muted)}
+.payin input{flex:1;min-width:0;border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;font:700 18px/1 var(--f-display);color:var(--ink);outline:none}
+.paybox.invalid .payin{border-color:var(--amber)}
+.paywallet{min-height:48px;border-radius:12px}
+.paywallet[aria-busy="true"]{display:flex;align-items:center;justify-content:center;background:var(--sunk);color:var(--muted);font-size:14px;position:relative;overflow:hidden}
+.paywallet[aria-busy="true"]::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent);transform:translateX(-100%);animation:payshim 1.2s ease-in-out infinite}
+:root[data-theme="dark"] .paywallet[aria-busy="true"]::after{background:linear-gradient(90deg,transparent,rgba(255,255,255,.08),transparent)}
+@keyframes payshim{to{transform:translateX(100%)}}
+.paybox.invalid .paywallet{opacity:.45;pointer-events:none}
+.paycard{display:flex;flex-direction:column;gap:12px}
+.paycard .btn{width:100%}
+.paycardlink{align-self:center;color:var(--muted)}
+.paybox.busy{pointer-events:none}
+.paybox.busy .payamts,.paybox.busy .paywallet{opacity:.6}
+.paybox.busy #payCardGo::before{content:"";display:inline-block;width:15px;height:15px;margin-right:10px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:wspin .7s linear infinite}
+#payMsg{margin:0}
+.supdlg.paying .supask{margin-bottom:12px}
+.supfoot{display:flex;flex-direction:column;align-items:stretch}
+.supdlg.paying .supfoot .btn{background:transparent!important;border:0!important;box-shadow:none!important;color:var(--muted)!important;min-height:40px}
+.supfoot .supnever{margin-top:2px}
+.supacts + .supfoot{margin-top:10px}
+/* thank you: the tick draws itself once */
+.paydone{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:12px 4px 4px;outline:none}
+.paydone svg{width:76px;height:76px;margin-bottom:6px;fill:none;stroke:var(--good);stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
+.paydone svg *{stroke-dasharray:1;animation:wdraw .7s var(--m-out) backwards}
+.paydone svg path{animation-delay:.45s}
+.paydone h2{margin:0;font-size:24px}
+.paydone p{margin:0 0 12px;color:var(--muted);line-height:1.5;max-width:34ch}
+.paydone .btn{width:100%}
+@media (max-width:559px){
+  .supgrab{display:block;width:44px;height:5px;margin:-12px auto 14px;border-radius:999px;background:var(--line);cursor:grab}
+  .payamts{grid-template-columns:repeat(4,1fr)}
+  .payamts button[data-amt="other"]{grid-column:1/-1;min-height:44px}
+  .supin{padding-top:24px}
+}
+#supLinkActs{grid-template-columns:1fr}
+.supdlg.paying .paybox{margin-bottom:2px}
+.supdlg.paying .supfoot .btn{min-height:40px!important;padding-block:6px!important}
+.supdlg.paying .supnever{margin-top:0}
