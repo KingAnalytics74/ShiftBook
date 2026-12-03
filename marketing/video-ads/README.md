@@ -68,7 +68,7 @@ Text and app screens stay out of the bottom fifth and the right edge, where TikT
    - Don't add claims the app can't back up, such as "never be underpaid again" or "matches every payslip".
    - The rest check is a guide, not legal advice. Don't present it as a legal guarantee.
    - Tunde's story must keep its "Dramatisation with example figures" label. Shiftbuck helps people plan; it doesn't hold, save or invest money, so don't suggest it will get anyone a house.
-4. **Use an account for the business.** Use a TikTok Business account or Meta Business Suite in WesTech Innovation's name, and link the privacy notice (`app/#privacy`) wherever the platform asks for one.
+4. **Use an account for the business.** Use a TikTok Business account or Meta Business Suite in WesByte Systems' name, and link the privacy notice (`app/#privacy`) wherever the platform asks for one.
 
 ## Re-render them (for example with new wording)
 
