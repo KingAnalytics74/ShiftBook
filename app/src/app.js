@@ -517,7 +517,7 @@ import "./scene.js";
     if (!state._cu && sm && sm.t && sm.t.gross > 0) { state._cu = true; countUp($("#view-" + state.view)); }
   }
   function countUp(root) {
-    if (!root || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!root || (window.SBCalm ? window.SBCalm() : matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
     root.querySelectorAll(".hero .big, .pfstat b").forEach(el => {
       const txt = el.textContent.trim(), m = txt.match(/^(£)(-?[\d,]+(?:\.\d\d)?)$/);
       if (!m) return;
@@ -1072,6 +1072,7 @@ import "./scene.js";
   $("#sWork").addEventListener("change", renderStList);
 
   function fillSettings() {
+    setDirty(false);
     renderPresets();
     $("#sWork").value = state.cfg.workType || "care";
     stDraft = null; renderStList();
@@ -1097,9 +1098,14 @@ import "./scene.js";
     const methods = [...new Set((a.methods || []).map(m => how[m] || m))].join(", ");
     const day = v => v ? new Date(v).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
     const row = (k, v) => v ? `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>` : "";
-    $("#acctInfo").innerHTML = row(a.email ? "Email" : "Phone", a.email || (a.phone || "").replace(/^\+44(\d{4})(\d{6})$/, "0$1 $2")) + row("Signs in with", methods)
-      + row("Member since", day(a.since)) + row("Last signed in", day(a.lastIn)) + (a.mode !== "supabase" ? row("Saved", "In this browser only (demo mode)") : "");
+    const who = a.email || (a.phone || "").replace(/^\+44(\d{4})(\d{6})$/, "0$1 $2");
+    $("#acctInfo").innerHTML = row(a.email ? "Email" : "Phone", who) + row("Name", state.cfg.name || "") + row("Member since", day(a.since))
+      + (a.mode !== "supabase" ? row("Saved", "In this browser only (demo mode)") : row("Saved", "In your Shiftbuck account, on every device you sign in on"));
+    const keep = A.keepDays || 7;
+    $("#secInfo").innerHTML = row("Signs in with", methods) + row("Last signed in", day(a.lastIn))
+      + row("Stays signed in", `${keep} days on each device`);
     $("#pwBox").hidden = !a.canPassword;
+    $("#outAllBtn").closest(".secrow").hidden = a.mode !== "supabase";
   }
   const pwMsg = (kind, text) => { const m = $("#pwMsg"); m.className = "banner " + kind; m.textContent = text; m.hidden = !text; };
   $("#pwShow").addEventListener("change", e => { ["#pwNew", "#pwNew2"].forEach(q => { $(q).type = e.target.checked ? "text" : "password"; }); });
@@ -1123,7 +1129,52 @@ import "./scene.js";
   $("#contactTeam").onclick = () => { show("community"); cmOpen({ kind: "team" }); };
   document.querySelectorAll("[data-contact]").forEach(b => { b.onclick = () => { show("community"); cmOpen({ kind: "team" }); }; });
 
-  $("#pfEdit").onclick = () => { $("#workCard").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); setTimeout(() => $("#sName").focus({ preventScroll: true }), 350); };
+  // ---- Settings: sections, the menu that jumps between them, and the one that's in view ----
+  const SETSECS = ["account", "security", "work", "look", "device", "help", "data", "legal"];
+  function setSecCurrent(k) { document.querySelectorAll("#setNav [data-sec]").forEach(b => b.setAttribute("aria-current", String(b.dataset.sec === k))); }
+  function openSettings(sec, focus) {
+    if (state.view !== "settings") show("settings");
+    if (!SETSECS.includes(sec)) return;
+    const el = $("#set-" + sec), calm = window.SBCalm ? window.SBCalm() : false;
+    requestAnimationFrame(() => {
+      el.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" }); setSecCurrent(sec);
+      if (focus) setTimeout(() => { const f = $(focus); if (f) f.focus({ preventScroll: true }); }, calm ? 0 : 450);
+    });
+  }
+  $("#setNav").addEventListener("click", e => { const b = e.target.closest("[data-sec]"); if (b) openSettings(b.dataset.sec); });
+  document.addEventListener("click", e => { const b = e.target.closest("[data-setsec]"); if (b) openSettings(b.dataset.setsec); });
+  // the chip (or side item) for the section being read lights up as you scroll
+  if ("IntersectionObserver" in window) {
+    const seen = new Map();
+    const io = new IntersectionObserver(es => {
+      es.forEach(en => seen.set(en.target.id, en.isIntersecting));
+      const se = document.scrollingElement, top = se.scrollTop < 40, end = se.scrollTop + innerHeight >= se.scrollHeight - 40;
+      const k = top ? SETSECS[0] : end ? SETSECS[SETSECS.length - 1] : SETSECS.find(x => seen.get("set-" + x)); if (k) setSecCurrent(k); // the first and last sections may never reach the middle band
+      const cur = document.querySelector('#setNav [aria-current="true"]'); if (cur && matchMedia("(max-width:1099.98px)").matches) cur.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }, { rootMargin: "-25% 0px -65% 0px" });
+    SETSECS.forEach(k => io.observe($("#set-" + k)));
+  }
+  setSecCurrent("account");
+  // "Sign out everywhere": confirm first, it ends every session including this one
+  $("#outAllBtn").onclick = () => { $("#outAllConfirm").hidden = false; $("#outAllBtn").hidden = true; $("#outAllYes").focus(); };
+  $("#outAllNo").onclick = () => { $("#outAllConfirm").hidden = true; $("#outAllBtn").hidden = false; };
+  $("#outAllYes").onclick = async () => { $("#outAllYes").disabled = true; try { await window.SBAuth.signOutEverywhere(); } catch (e) { $("#outAllYes").disabled = false; toast("That didn't work. Check your connection and try again."); } };
+  // ---- This device: where the app opens, and putting this device's choices back ----
+  const devGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  $("#setStart").value = ["overview", "stats"].includes(devGet("sb.start")) ? devGet("sb.start") : "last";
+  $("#setStart").addEventListener("change", e => { try { if (e.target.value === "last") localStorage.removeItem("sb.start"); else localStorage.setItem("sb.start", e.target.value); } catch (e2) { } toast("Saved on this device"); });
+  $("#devReset").onclick = () => {
+    try { ["sb-theme", "sb-motion", "sb.start"].forEach(k => localStorage.removeItem(k)); } catch (e) { }
+    $("#setStart").value = "last"; document.dispatchEvent(new CustomEvent("sb:appearance")); toast("This device's choices are back to how they were");
+  };
+
+  $("#pfEdit").onclick = () => openSettings("work", "#sName");
+  // "You have changes that aren't saved yet", beside the Save button, once anything in the form changes
+  function setDirty(on) { const d = $("#setDirty"); if (d) d.hidden = !on; }
+  const markDirty = e => { if (!e.target.closest("#rnFrom, #rnTo, #rnBtn, #rmBtn")) setDirty(true); };
+  $("#setForm").addEventListener("input", markDirty);
+  $("#setForm").addEventListener("change", markDirty);
+  $("#setForm").addEventListener("click", e => { if (e.target.closest("#stAdd, #stLib button, #stList button")) setDirty(true); });
   $("#setForm").addEventListener("submit", async e => {
     e.preventDefault();
     if (!state.db) { toast("Settings can't be saved in this view"); return; }
@@ -1131,7 +1182,7 @@ import "./scene.js";
       workType: $("#sWork").value || "care", shiftTypes: (stDraft || shiftTypes()).map(stClean) };
     const bad = next.shiftTypes.find(t => t.paid === "both" && !(t.hours > 0)) || next.shiftTypes.find(t => t.paid !== "sleep" && t.breakHrs >= (typeHours(t) || 0));
     if (bad) { toast(`Check the hours and break for "${bad.name}"`); return; }
-    try { await S.main().set({ ...state.cfg, ...next }); toast("Changes saved"); } catch (e2) { toast("Your changes didn't save. Try again."); }
+    try { await S.main().set({ ...state.cfg, ...next }); setDirty(false); toast("Changes saved"); } catch (e2) { toast("Your changes didn't save. Try again."); }
   });
 
   // Rename a workplace everywhere: the list in settings and every shift that names it
@@ -1463,7 +1514,7 @@ import "./scene.js";
       </div>`; }).join("");
   }
 
-  const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduceMotion = () => (window.SBCalm ? window.SBCalm() : matchMedia("(prefers-reduced-motion: reduce)").matches);
   // The headline for the budget: a donut of how the plan is split, with what has been spent in the middle
   let bgShown = 0;
   function renderBudget(net, list, sp) {
@@ -1735,7 +1786,7 @@ import "./scene.js";
     return (h == null ? 0 : Math.max(0, h - (Number(t.breakHrs) || 0)) * rate) + (t.paid === "hours" ? 0 : sleep);
   }
   // ---- setup motion: steps slide in from the direction you're moving; the shift pay rolls to its new value ----
-  const calmMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const calmMotion = () => (window.SBCalm ? window.SBCalm() : matchMedia("(prefers-reduced-motion: reduce)").matches);
   const springEase = () => getComputedStyle(document.body).getPropertyValue("--spring").trim() || "cubic-bezier(.22,1,.36,1)";
   function animateSafe(el, frames, opts) { try { return el.animate(frames, opts); } catch (e) { try { return el.animate(frames, { ...opts, easing: "cubic-bezier(.22,1,.36,1)" }); } catch (e2) {} } }
   function obEnter(dir) {
@@ -2768,7 +2819,7 @@ import "./scene.js";
 
 
   // ---------- boot ----------
-  try { state.pane = localStorage.getItem("sb.pane") || "earnings"; const v = localStorage.getItem("sb.view"); if (v && v !== "log") show(v); } catch (e) { }
+  try { state.pane = localStorage.getItem("sb.pane") || "earnings"; const st = localStorage.getItem("sb.start"), v = st === "overview" || st === "stats" ? st : localStorage.getItem("sb.view"); if (v && v !== "log") show(v); } catch (e) { }
   if (!document.body.dataset.view) document.body.dataset.view = state.view || "overview"; // so the bottom menu highlights the first screen too
   openLog(todayStr, "new"); fillSettings(); render();
   // Draw the charts again when their width changes: a screen or pane opening (hidden charts have no width), a phone turning, a window resizing
@@ -2823,18 +2874,34 @@ import "./scene.js";
   })();
 })();
 
-// ---- light / dark switch (remembers the choice on this device) ----
+// ---- appearance (Settings → Appearance, kept on this device) ----
+// Theme: "light", "dark" or "system" (match the device, and follow it when it changes). The sun/moon button in the header
+// flips between light and dark. Motion: "Reduce animations" sets data-motion="reduce", which styles.css treats like the
+// device's own reduce-motion setting; window.SBCalm() (early.js) answers for both.
 (() => {
-  const b = document.getElementById("themeBtn"); if (!b) return;
-  const cur = () => document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-  const paint = () => { const d = cur() === "dark"; b.setAttribute("aria-label", d ? "Switch to light theme" : "Switch to dark theme"); b.title = d ? "Light theme" : "Dark theme"; b.dataset.mode = d ? "dark" : "light"; };
-  document.documentElement.dataset.theme = cur(); paint();
-  b.addEventListener("click", () => {
-    const n = cur() === "dark" ? "light" : "dark";
-    document.documentElement.classList.add("themeswap"); document.documentElement.dataset.theme = n;
-    try { localStorage.setItem("sb-theme", n); } catch (e) {}
-    paint(); setTimeout(() => document.documentElement.classList.remove("themeswap"), 500);
+  const root = document.documentElement, dq = matchMedia("(prefers-color-scheme: dark)"), btn = document.getElementById("themeBtn");
+  const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const put = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { } };
+  const pref = () => { const v = get("sb-theme"); return v === "light" || v === "dark" ? v : "system"; };
+  const resolved = p => (p === "system" ? (dq.matches ? "dark" : "light") : p);
+  function apply(animate) {
+    const p = pref(), t = resolved(p);
+    if (animate && root.dataset.theme !== t) { root.classList.add("themeswap"); setTimeout(() => root.classList.remove("themeswap"), 500); }
+    root.dataset.theme = t;
+    if (btn) { const d = t === "dark"; btn.setAttribute("aria-label", d ? "Switch to light theme" : "Switch to dark theme"); btn.title = d ? "Light theme" : "Dark theme"; btn.dataset.mode = t; }
+    document.querySelectorAll('input[name="setTheme"]').forEach(r => { r.checked = r.value === p; });
+    const calm = get("sb-motion") === "reduce";
+    if (calm) root.dataset.motion = "reduce"; else delete root.dataset.motion;
+    const sw = document.getElementById("setCalm"); if (sw) sw.checked = calm;
+  }
+  apply(false);
+  dq.addEventListener("change", () => { if (pref() === "system") apply(true); });
+  if (btn) btn.addEventListener("click", () => { put("sb-theme", resolved(pref()) === "dark" ? "light" : "dark"); apply(true); });
+  document.addEventListener("change", e => {
+    if (e.target.matches('input[name="setTheme"]')) { put("sb-theme", e.target.value === "system" ? null : e.target.value); apply(true); }
+    else if (e.target.id === "setCalm") { put("sb-motion", e.target.checked ? "reduce" : null); apply(false); }
   });
+  document.addEventListener("sb:appearance", () => apply(true)); // "Reset this device's choices"
 })();
 
 // ---- Apple-style fluid touches: pull the post sheet down, swipe along the tab bar, instant press feedback ----

@@ -1787,3 +1787,100 @@ body.cmsoon #cmMsgs #cmThread:not([hidden]) .cmbubbles{min-height:320px}
 .supdlg.paying .paybox{margin-bottom:2px}
 .supdlg.paying .supfoot .btn{min-height:40px!important;padding-block:6px!important}
 .supdlg.paying .supnever{margin-top:0}
+
+/* ================= Settings: sections with a menu =================
+   Phone and tablet: a row of chips that sticks to the top of the screen and follows you down the page.
+   Wide screens: the same menu as a quiet list beside the sections. */
+.setlayout{display:block}
+.setnav{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:8px 2px 12px;margin:0 -2px 6px;-webkit-overflow-scrolling:touch}
+.setnav::-webkit-scrollbar{display:none}
+.setnav button{flex:none;display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 14px/1 var(--f-body);cursor:pointer;white-space:nowrap;transition:background-color .2s,color .2s,border-color .2s}
+.setnav svg{width:17px;height:17px;flex:none;opacity:.8}
+.setnav button[aria-current="true"]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.setnav button[aria-current="true"] svg{opacity:1}
+.setnav button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+@media (max-width:759px){
+  .setnav{position:sticky;top:0;z-index:4;margin-inline:-16px;padding-inline:16px;background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+}
+.setsec{scroll-margin-top:76px;margin:0 0 30px}
+.sethead{margin:0 4px 12px}
+.sethead h2{margin:0;font:700 21px/1.2 var(--f-display);letter-spacing:-.01em}
+.sethead p{margin:4px 0 0;color:var(--muted);font-size:14.5px;line-height:1.45;max-width:60ch}
+.setsec .card + .card{margin-top:12px}
+.setsec .card h3{margin:0 0 12px;font:700 16px/1.3 var(--f-display)}
+@media (min-width:1100px){
+  .setlayout{display:grid;grid-template-columns:210px minmax(0,1fr);gap:32px;align-items:start}
+  .setnav{position:sticky;top:24px;flex-direction:column;gap:2px;overflow:visible;padding:0;margin:0}
+  .setnav button{justify-content:flex-start;gap:12px;min-height:42px;padding:0 14px;border:0;border-radius:12px;background:transparent;color:var(--muted);font-size:14.5px}
+  .setnav button:hover{background:var(--sunk);color:var(--ink)}
+  .setnav button[aria-current="true"]{background:var(--sunk);color:var(--ink);box-shadow:inset 3px 0 0 var(--brand)}
+  :root[data-theme="dark"] .setnav button[aria-current="true"]{box-shadow:inset 3px 0 0 var(--hero-accent)}
+  .setsec{scroll-margin-top:24px}
+}
+
+/* a row with words on the left and one action on the right (security, device) */
+.secrow{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-top:1px solid var(--line)}
+.secrow>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.secrow b{font-weight:700}
+.secrow .btn{flex:none;width:auto!important}
+@media (max-width:559px){.secrow{flex-direction:column;align-items:stretch}.secrow .btn{width:100%!important}}
+.sectip{margin:12px 0 0;padding:12px 14px;border-radius:12px;background:var(--sunk);line-height:1.45}
+#secCard .pwbox{margin-top:4px}
+.setlinks{padding-block:4px}
+
+/* theme: three small previews of the screen to choose from */
+.themepick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:6px}
+.tp{position:relative;display:flex;flex-direction:column;gap:8px;cursor:pointer}
+.tp input{position:absolute;opacity:0;pointer-events:none}
+.tpv{position:relative;display:block;aspect-ratio:4/3;border-radius:14px;border:1.5px solid var(--line);overflow:hidden;transition:border-color .2s,box-shadow .2s,transform .3s var(--m-out)}
+.tpv i{position:absolute;left:0;right:0;top:0;height:28%;background:#3E4095}
+.tpv b{position:absolute;left:12%;height:9%;border-radius:4px}
+.tpv b:nth-of-type(1){top:42%;width:62%}
+.tpv b:nth-of-type(2){top:62%;width:44%}
+.tp-light .tpv{background:#FFFFFF}.tp-light .tpv b{background:#DDF0F9}
+.tp-dark .tpv{background:#101233}.tp-dark .tpv i{background:#2D2F78}.tp-dark .tpv b{background:#2A2D6A}
+.tp-system .tpv{background:linear-gradient(115deg,#FFFFFF 0 50%,#101233 50% 100%)}
+.tp-system .tpv b{background:linear-gradient(115deg,#DDF0F9 0 50%,#2A2D6A 50% 100%)}
+.tpn{font-weight:600;font-size:14px;text-align:center;line-height:1.25}
+.tp input:checked + .tpv{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 22%,transparent)}
+:root[data-theme="dark"] .tp input:checked + .tpv{border-color:var(--hero-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--hero-accent) 25%,transparent)}
+.tp input:checked ~ .tpn{color:var(--ink)}
+.tp input:not(:checked) ~ .tpn{color:var(--muted)}
+.tp input:focus-visible + .tpv{outline:2px solid var(--focus);outline-offset:3px}
+@media (hover:hover){.tp:hover .tpv{transform:translateY(-2px)}}
+
+/* an on/off switch */
+.switchrow{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0 4px;margin-top:10px;border-top:1px solid var(--line);cursor:pointer}
+.switchrow>span{display:flex;flex-direction:column;gap:3px}
+.switchrow input{appearance:none;-webkit-appearance:none;flex:none;position:relative;width:52px;height:32px;min-height:32px!important;margin:0;border-radius:999px;background:var(--line);cursor:pointer;transition:background-color .25s ease}
+.switchrow input::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .3s var(--m-out)}
+.switchrow input:checked{background:var(--good)}
+.switchrow input:checked::after{transform:translateX(20px)}
+.switchrow input:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+/* "Reduce animations" in Settings: the same calm as the device's own reduce-motion setting */
+:root[data-motion="reduce"] *,:root[data-motion="reduce"] *::before,:root[data-motion="reduce"] *::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-property:opacity,color,background-color,border-color,fill,stroke!important;transition-duration:.2s!important;transition-delay:0s!important}
+:root[data-motion="reduce"] .deco .sh{opacity:.95;scale:1}
+
+/* ================= the settings gear: a slow, weighted turn, no bounce =================
+   Hover turns it an eighth; opening Settings turns it a quarter and it rests there, in a soft glass ring. */
+#gear{transition:background-color .35s ease,box-shadow .35s ease,transform .16s ease}
+#gear svg{transition:transform .9s cubic-bezier(.65,0,.35,1)}
+@media (hover:hover){#gear:hover svg{transform:rotate(45deg)}}
+#gear:active{transform:scale(.95)}
+#gear[aria-current="page"]{background:rgba(255,255,255,.22);color:#fff;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.6),0 6px 16px -8px rgba(0,0,0,.45)}
+#gear[aria-current="page"] svg{transform:rotate(90deg)}
+/* Work and pay: the form in titled groups, with Save kept in reach */
+#setForm.settings{display:block}
+.setintro{margin:0 0 6px}
+.setgrp{border:0;margin:0;padding:18px 0 4px;display:grid;grid-template-columns:1fr 1fr;gap:12px;min-width:0}
+.setgrp + .setgrp{border-top:1px solid var(--line);margin-top:14px}
+.setgrp>*{min-width:0}
+.setgrp legend{float:left;width:100%;grid-column:1/-1;padding:0;margin:0;font:700 15px/1.3 var(--f-display);color:var(--ink)}
+.setgrp .setgrphint{grid-column:1/-1;margin:-6px 0 0}
+@media (max-width:480px){.setgrp{grid-template-columns:1fr}}
+.setsave{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:3;margin:18px -4px 0;padding:10px 4px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:color-mix(in srgb,var(--surface) 88%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-radius:14px}
+@media (min-width:760px){.setsave{bottom:12px}}
+.setdirty{margin:0;font-weight:600}
+/* Settings has its own Save bar at the bottom; the floating "Log shift" button would sit on it */
+body[data-view="settings"] .fab{display:none!important}
