@@ -37,6 +37,22 @@ create policy "add own documents"    on public.documents for insert with check (
 create policy "change own documents" on public.documents for update using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy "delete own documents" on public.documents for delete using (user_id = auth.uid());
 
+-- 2-step verification: once someone turns it on, a session that hasn't passed the authenticator-app code
+-- (Supabase calls that "aal1") can't read or change their documents, messages or posts, even by calling the
+-- API directly. So a stolen password alone gets nothing. People who haven't turned it on are unaffected.
+-- Supabase → Authentication → Multi-Factor: "TOTP (App Authenticator)" must be enabled (it is by default).
+create or replace function public.mfa_ok()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2'
+      or not exists (select 1 from auth.mfa_factors f where f.user_id = auth.uid() and f.status = 'verified');
+$$;
+revoke all on function public.mfa_ok() from public, anon;
+grant execute on function public.mfa_ok() to authenticated;
+
+drop policy if exists "two-step code when turned on" on public.documents;
+create policy "two-step code when turned on" on public.documents as restrictive for all to authenticated
+  using (public.mfa_ok()) with check (public.mfa_ok());
+
 -- Live updates between a person's own devices.
 do $$ begin
   alter publication supabase_realtime add table public.documents;
@@ -53,6 +69,9 @@ as $$
 begin
   if auth.uid() is null then
     raise exception 'Not signed in';
+  end if;
+  if not public.mfa_ok() then
+    raise exception 'Enter your 2-step code first';
   end if;
   delete from public.documents where user_id = auth.uid();
   delete from auth.users where id = auth.uid();
@@ -125,7 +144,7 @@ alter table public.community_likes      enable row level security;
 
 create or replace function public.community_is_moderator()
 returns boolean language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.community_moderators where user_id = auth.uid());
+  select exists (select 1 from public.community_moderators where user_id = auth.uid()) and public.mfa_ok();
 $$;
 
 -- The feed: nickname, area and post, plus "mine". Never the user id. Hidden posts only show to
@@ -149,6 +168,7 @@ returns uuid language plpgsql security definer set search_path = public as $$
 declare new_id uuid; parent_space text; me public.community_profiles;
 begin
   if auth.uid() is null then raise exception 'Not signed in'; end if;
+  if not public.mfa_ok() then raise exception 'Enter your 2-step code first'; end if;
   select * into me from public.community_profiles where user_id = auth.uid();
   if me.id is null then
     perform public.community_upsert_profile(p_nickname, p_area);
@@ -178,6 +198,7 @@ create or replace function public.community_report(p_id uuid, p_reason text)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'Not signed in'; end if;
+  if not public.mfa_ok() then raise exception 'Enter your 2-step code first'; end if;
   insert into public.community_reports (post_id, reporter_id, reason) values (p_id, auth.uid(), p_reason)
   on conflict (post_id, reporter_id) do update set reason = excluded.reason;
   if (select count(*) from public.community_reports where post_id = p_id) >= 3 then
@@ -204,6 +225,7 @@ create or replace function public.community_like(p_id uuid, p_on boolean)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'Not signed in'; end if;
+  if not public.mfa_ok() then raise exception 'Enter your 2-step code first'; end if;
   if p_on then
     if not exists (select 1 from public.community_posts where id = p_id and not hidden) then
       raise exception 'That post is no longer available';
@@ -295,6 +317,7 @@ returns uuid language plpgsql security definer set search_path = public as $$
 declare pid uuid;
 begin
   if auth.uid() is null then raise exception 'Not signed in'; end if;
+  if not public.mfa_ok() then raise exception 'Enter your 2-step code first'; end if;
   if exists (select 1 from public.community_profiles where lower(nickname) = lower(p_nickname) and user_id <> auth.uid()) then
     raise exception 'That nickname is taken';
   end if;
@@ -308,7 +331,7 @@ $$;
 
 create or replace function public.community_set_dm_open(p_open boolean)
 returns void language sql security definer set search_path = public as $$
-  update public.community_profiles set dm_open = p_open where user_id = auth.uid();
+  update public.community_profiles set dm_open = p_open where user_id = auth.uid() and public.mfa_ok();
 $$;
 
 -- ---------- private messages between carers ----------
@@ -316,6 +339,7 @@ create or replace function public.dm_send(p_to uuid, p_body text)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare me public.community_profiles; them public.community_profiles; new_id uuid;
 begin
+  if not public.mfa_ok() then raise exception 'Enter your 2-step code first'; end if;
   select * into me from public.community_profiles where user_id = auth.uid();
   if me.id is null then raise exception 'Join the community first'; end if;
   if me.dm_restricted then raise exception 'You can''t send private messages'; end if;
@@ -352,7 +376,7 @@ language sql stable security definer set search_path = public as $$
     select case when m.sender_id = auth.uid() then m.recipient_id else m.sender_id end as other_user,
            m.body, m.created_at, (m.sender_id = auth.uid()) as is_mine
     from public.dm_messages m
-    where auth.uid() in (m.sender_id, m.recipient_id)
+    where auth.uid() in (m.sender_id, m.recipient_id) and public.mfa_ok()
   ), latest as (
     select distinct on (x.other_user) x.other_user, x.body, x.created_at, x.is_mine
     from mine x order by x.other_user, x.created_at desc
@@ -371,8 +395,9 @@ language sql stable security definer set search_path = public as $$
   select m.id, m.body, m.created_at, (m.sender_id = auth.uid())
   from public.dm_messages m
   join public.community_profiles pr on pr.id = p_with
-  where (m.sender_id = auth.uid() and m.recipient_id = pr.user_id)
-     or (m.sender_id = pr.user_id and m.recipient_id = auth.uid())
+  where public.mfa_ok()
+    and ((m.sender_id = auth.uid() and m.recipient_id = pr.user_id)
+      or (m.sender_id = pr.user_id and m.recipient_id = auth.uid()))
   order by m.created_at desc
   limit 200;
 $$;
@@ -380,7 +405,7 @@ $$;
 create or replace function public.dm_mark_read(p_with uuid)
 returns void language sql security definer set search_path = public as $$
   update public.dm_messages set read_at = now()
-  where recipient_id = auth.uid() and read_at is null
+  where recipient_id = auth.uid() and read_at is null and public.mfa_ok()
     and sender_id = (select user_id from public.community_profiles where id = p_with);
 $$;
 
@@ -439,6 +464,7 @@ $$;
 create or replace function public.team_send(p_body text)
 returns void language plpgsql security definer set search_path = public as $$
 begin
+  if not public.mfa_ok() then raise exception 'Enter your 2-step code first'; end if;
   if not exists (select 1 from public.community_profiles where user_id = auth.uid()) then
     raise exception 'Join the community first';
   end if;
@@ -454,12 +480,12 @@ create or replace function public.team_thread()
 returns table (id uuid, body text, created_at timestamptz, from_team boolean, read_at timestamptz)
 language sql stable security definer set search_path = public as $$
   select t.id, t.body, t.created_at, t.from_team, t.read_at from public.team_messages t
-  where t.user_id = auth.uid() order by t.created_at desc limit 200;
+  where t.user_id = auth.uid() and public.mfa_ok() order by t.created_at desc limit 200;
 $$;
 
 create or replace function public.team_mark_read()
 returns void language sql security definer set search_path = public as $$
-  update public.team_messages set read_at = now() where user_id = auth.uid() and from_team and read_at is null;
+  update public.team_messages set read_at = now() where user_id = auth.uid() and from_team and read_at is null and public.mfa_ok();
 $$;
 
 create or replace function public.team_inbox()

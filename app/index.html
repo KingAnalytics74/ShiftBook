@@ -29,6 +29,7 @@
   <script defer src="src/analytics.js"></script>
   <script defer src="src/vendor/supabase.js"></script>
   <script defer src="src/config.js"></script>
+  <script defer src="src/totp.js"></script>
   <script defer src="src/auth.js"></script>
   <script defer src="src/platform.js"></script>
   <script defer src="src/community-store.js"></script>
@@ -757,6 +758,35 @@
           <div class="sethead"><h2 id="set-security-h">Security</h2><p>How you sign in, and how to keep your account safe.</p></div>
           <div class="card" id="secCard">
             <dl class="pfdl" id="secInfo"></dl>
+            <div class="secrow mfarow" id="mfaRow" hidden>
+              <div><b>2-step verification <span class="mfapill" id="mfaPill">Off</span></b><span class="hint" id="mfaState">Asks for a code from an app on your phone when you sign in, so a stolen password isn't enough to get in.</span></div>
+              <button type="button" class="btn secondary" id="mfaBtn">Turn on</button>
+            </div>
+            <div class="mfabox" id="mfaSetup" hidden>
+              <ol class="mfasteps">
+                <li><b>Get an authenticator app</b><span class="hint">Google Authenticator, Microsoft Authenticator, 1Password, or any app that shows 6-digit codes. They're free.</span></li>
+                <li><b>Add Shiftbuck to it</b>
+                  <span class="hint mfa-scan">Scan this with the app:</span>
+                  <img class="mfaqr" id="mfaQr" alt="QR code that adds Shiftbuck to your authenticator app" width="168" height="168" hidden>
+                  <a class="btn secondary mfaopen" id="mfaOpen" href="#">Add to my authenticator app</a>
+                  <span class="hint">Or type this key into the app:</span>
+                  <span class="mfakeyrow"><code class="mfakey num" id="mfaKey"></code><button type="button" class="linkbtn2" id="mfaCopy">Copy key</button></span>
+                </li>
+                <li><b>Type the 6-digit code it shows</b>
+                  <input type="text" class="codebox mfacode" id="mfaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="••••••" aria-label="6-digit code from your authenticator app">
+                  <span class="hint" id="mfaDemoSet" hidden></span>
+                </li>
+              </ol>
+              <div class="banner" id="mfaMsg" hidden role="status"></div>
+              <div class="actions"><button type="button" class="btn" id="mfaOnBtn">Turn on</button><button type="button" class="btn secondary" id="mfaCancel">Cancel</button></div>
+            </div>
+            <div class="mfabox" id="mfaOff" hidden>
+              <label for="mfaOffCode"><b>Type a code from your authenticator app to turn 2-step verification off</b></label>
+              <input type="text" class="codebox mfacode" id="mfaOffCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="••••••">
+              <span class="hint" id="mfaDemoOff" hidden></span>
+              <div class="banner" id="mfaOffMsg" hidden role="status"></div>
+              <div class="actions"><button type="button" class="btn danger" id="mfaOffYes">Turn off</button><button type="button" class="btn secondary" id="mfaOffNo">Cancel</button></div>
+            </div>
             <details class="pwbox" id="pwBox" hidden>
               <summary>Change password</summary>
               <form id="pwForm" class="pwform" novalidate>

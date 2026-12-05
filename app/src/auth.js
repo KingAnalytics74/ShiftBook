@@ -18,6 +18,12 @@
  *   SBAuth.deleteAccount() deletes the account itself (after app.js has deleted the data)
  *   SBAuth.accountInfo()   { email, phone, methods, since, lastIn, canPassword } for Settings
  *   SBAuth.changePassword(pw, code?)  { ok } | { error } | { needCode } (Supabase's "secure password change" emails a code)
+ *   SBAuth.mfa             2-step verification with an authenticator app (see "2-step verification" below)
+ *
+ * 2-step verification: once someone turns it on, every new sign-in (code, password, Google or a reset link) stops at
+ * "Enter the code from your authenticator app" before the app opens. Supabase records the stronger sign-in in the
+ * session ("aal2"), and supabase/schema.sql refuses their data to any session without it, so skipping this screen
+ * gets nothing. In demo mode src/totp.js makes and checks the codes in the browser.
  */
 (function () {
   const CFG = window.SHIFTBOOK_CONFIG || {};
@@ -506,7 +512,16 @@
     if (mode === "supabase") { const r = await client.from("documents").upsert({ path: acctPath(id), parent: `data/users/${id}`, user_id: id, data, updated_at: new Date().toISOString() }, { onConflict: "path" }); if (r.error) throw r.error; }
     else store.set("shiftbook:" + acctPath(id), data);
   }
-  async function signedIn(u) {
+  // Every sign-in comes through here. With 2-step verification on, it stops for the authenticator code first.
+  let gating = false;
+  async function signedIn(u, then) {
+    if (gating) return; gating = true;                // a sign-in and Supabase's SIGNED_IN event can both arrive
+    let need = false; try { need = await mfaNeeded(); } catch (e) {}
+    if (need) { screenMfa(u, then); return; }        // stays gated until the code is right
+    gating = false;
+    if (then) then(); else enterApp(u);
+  }
+  async function enterApp(u) {
     current = u; clearInterval(timer);
     try { if (!localStorage.getItem(SINCE)) localStorage.setItem(SINCE, String(Date.now())); } catch (e) {}
     let acct = null; try { acct = await readAcct(u.id); } catch (e) {}
@@ -559,7 +574,7 @@
   }
   async function deleteAccount() {
     if (mode === "supabase") { const { error } = await client.rpc("delete_my_account"); if (error) throw error; await client.auth.signOut(); }
-    else { const u = sess.get(DEMO_KEY); if (u) { demoDrop(u.phone || u.email); store.del("shiftbook:" + acctPath(u.id)); } sess.del(DEMO_KEY); }
+    else { const u = sess.get(DEMO_KEY); if (u) { demoDrop(u.phone || u.email); store.del("shiftbook:" + acctPath(u.id)); store.del(MFA_KEY(u.id)); } sess.del(DEMO_KEY); }
   }
 
   // ---- start ----
@@ -594,10 +609,10 @@
         linkNote = /expired|invalid|used/.test(d) ? "That link has expired or was already used. Email links only work once. Sign in below, or ask for a new one." : "We couldn't open that email link. Sign in below, or ask for a new one.";
       }
       const { data } = await client.auth.getSession();
-      if (data && data.session && recovering) screenNewPassword();
+      if (data && data.session && recovering) signedIn(fromSupabase(data.session.user), () => screenNewPassword());
       else if (data && data.session) signedIn(fromSupabase(data.session.user)); else { needSignIn(); if (linkNote) { const h = root().querySelector(".obh"); if (h) h.insertAdjacentHTML("beforebegin", `<p class="authdemo" style="background:var(--warn-soft,#FFF3D6)">${esc(linkNote)}</p>`); } }
       client.auth.onAuthStateChange((ev, s) => {
-        if (ev === "PASSWORD_RECOVERY") { recovering = true; screenNewPassword(); return; }
+        if (ev === "PASSWORD_RECOVERY") { recovering = true; signedIn(fromSupabase(s.user), () => screenNewPassword()); return; }
         if (ev === "SIGNED_IN" && s && !current && !recovering) signedIn(fromSupabase(s.user));
       });
     } else {
@@ -637,6 +652,118 @@
     return { error: "Your password didn't change. Check your connection and try again." };
   }
 
-  window.SBAuth = { mode, client, session: () => sessionP, signOut, signOutEverywhere, keepDays: KEEP_MS / 864e5, pauseAccount, deleteAccount, accountInfo, changePassword, get user() { return current; } };
+  // ---- 2-step verification ----
+  const MFA_KEY = id => "shiftbook:mfa:" + id;                 // demo mode only: { secret, on, since } or { pending }
+  const demoUser = () => sess.get(DEMO_KEY);
+  async function mfaNeeded() {
+    if (mode === "supabase") { const { data } = await client.auth.mfa.getAuthenticatorAssuranceLevel(); return !!data && data.nextLevel === "aal2" && data.currentLevel !== "aal2"; }
+    const u = demoUser(), m = u && store.get(MFA_KEY(u.id));
+    return !!(m && m.on && u.aal !== 2);
+  }
+  async function verifiedFactors() {
+    const { data, error } = await client.auth.mfa.listFactors(); if (error) throw error;
+    return (data.totp || []).filter(f => f.status === "verified");
+  }
+  // Checks a code against the account's authenticator(s). true, false, or throws { tooMany } when Supabase is slowing tries down.
+  async function mfaCheck(code) {
+    const t = String(code || "").replace(/\D/g, ""); if (t.length !== 6) return false;
+    if (mode === "supabase") {
+      for (const f of await verifiedFactors()) {
+        const { error } = await client.auth.mfa.challengeAndVerify({ factorId: f.id, code: t });
+        if (!error) return true;
+        if (/rate|too many|429/i.test(`${error.status || ""} ${error.code || ""} ${error.message || ""}`)) throw { tooMany: true };
+      }
+      return false;
+    }
+    const u = demoUser(), m = u && store.get(MFA_KEY(u.id));
+    if (!m || !m.on || !await window.SBTotp.check(m.secret, t)) return false;
+    sess.set(DEMO_KEY, { ...u, aal: 2 }); return true;
+  }
+  const lostPhone = () => {
+    const mail = CFG.supportEmail ? ` at <a href="mailto:${esc(CFG.supportEmail)}?subject=${encodeURIComponent("Shiftbuck: I can't get my 2-step code")}">${esc(CFG.supportEmail)}</a>` : "";
+    return `If you added Shiftbuck to a second phone or a password manager, use the code from there. If not, ${mail ? "email WesByte Systems" + mail : "contact WesByte Systems"} from the email address on your account. Once we've checked it's you, we'll turn 2-step verification off so you can sign in.`;
+  };
+  async function demoCodeNow() { const u = demoUser(), m = u && store.get(MFA_KEY(u.id)); return m && (m.secret || m.pending) ? window.SBTotp.code(m.secret || m.pending) : ""; }
+  function screenMfa(u, then) {
+    document.body.classList.add("authing"); clearInterval(timer);
+    const tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.content = "#FFFFFF";
+    const box = $("#view-auth"); if (box) box.hidden = false;
+    root().innerHTML = `
+      <h2 class="obh">Enter the code from your authenticator app</h2>
+      <p class="obsub">2-step verification is on for this account. Open your authenticator app and type the 6-digit code it shows for Shiftbuck.</p>
+      ${mode === "demo" ? `<p class="authdemo">Demo mode: the code right now is <b class="num" id="mfaDemo"></b></p>` : ""}
+      <form id="mfaForm" novalidate>
+        <div class="field"><label for="mfaIn">6-digit code</label>
+          <input id="mfaIn" class="codebox" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" placeholder="••••••"></div>
+        <div class="banner bad" id="authErr" hidden></div>
+        <button class="btn authbtn" type="submit" id="mfaGo">Continue</button>
+      </form>
+      <details class="mfahelp"><summary>Lost your phone, or no code?</summary><p class="obpriv">${lostPhone()}</p></details>
+      <button type="button" class="linkback" id="mfaOut">Sign out</button>`;
+    if (window.SBReveal) SBReveal();
+    if (mode === "demo") { const show = async () => { const d = $("#mfaDemo"); if (d) d.textContent = await demoCodeNow(); else clearInterval(timer); }; show(); timer = setInterval(show, 5000); }
+    const inp = $("#mfaIn");
+    setTimeout(() => { if (document.body.contains(inp)) inp.focus(); }, 50);
+    inp.oninput = () => { inp.value = inp.value.replace(/\D/g, "").slice(0, 6); err(""); if (inp.value.length === 6) $("#mfaForm").requestSubmit(); };
+    $("#mfaOut").onclick = signOut;
+    $("#mfaForm").onsubmit = async e => {
+      e.preventDefault(); if (busy) return;
+      if (inp.value.length !== 6) { err("Enter all 6 digits."); return; }
+      setBusy(true, $("#mfaGo"));
+      let ok = false;
+      try { ok = await mfaCheck(inp.value); }
+      catch (e2) { setBusy(false, $("#mfaGo")); err(e2 && e2.tooMany ? "Too many tries. Wait a minute, then try again." : "That didn't work. Check your connection and try again."); return; }
+      setBusy(false, $("#mfaGo"));
+      if (!ok) { err("That code didn't work. Use the newest code for Shiftbuck in your app: each one lasts 30 seconds."); inp.select(); return; }
+      gating = false; clearInterval(timer);
+      if (then) then(); else enterApp(u);
+    };
+  }
+  // For Settings → Security. Turning on is two steps: start() gives a QR code and key for the app, finish() checks
+  // the first code. Turning off needs a current code, so an unlocked phone left on a table isn't enough.
+  const mfa = {
+    async status() {
+      if (mode === "supabase") { const v = await verifiedFactors(); return { on: v.length > 0, since: v[0] ? v[0].created_at : null }; }
+      const u = demoUser(), m = u && store.get(MFA_KEY(u.id)); return { on: !!(m && m.on), since: m && m.since || null };
+    },
+    async start() {
+      const account = current?.email || current?.phone || "account";
+      if (mode === "supabase") {
+        const { data: l } = await client.auth.mfa.listFactors();
+        for (const f of (l && l.all) || []) if (f.status !== "verified") await client.auth.mfa.unenroll({ factorId: f.id }).catch(() => {}); // a set-up left half-done
+        const { data, error } = await client.auth.mfa.enroll({ factorType: "totp", issuer: "Shiftbuck", friendlyName: "Authenticator app " + Date.now().toString(36) });
+        if (error) throw error;
+        const qr = String(data.totp.qr_code || "").replace(/^data:image\/svg\+xml;utf-8,([\s\S]*)$/, (m, svg) => "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg)); // raw SVG text breaks at its first "#"
+        return { id: data.id, qr, secret: data.totp.secret, uri: data.totp.uri };
+      }
+      const u = demoUser(), secret = window.SBTotp.newSecret();
+      store.set(MFA_KEY(u.id), { ...(store.get(MFA_KEY(u.id)) || {}), pending: secret });
+      return { id: "demo", qr: "", secret, uri: window.SBTotp.uri(secret, account) };
+    },
+    async finish(id, code) {
+      const t = String(code || "").replace(/\D/g, ""); if (t.length !== 6) return false;
+      if (mode === "supabase") {
+        const { error } = await client.auth.mfa.challengeAndVerify({ factorId: id, code: t });
+        if (error && /rate|too many|429/i.test(`${error.status || ""} ${error.code || ""} ${error.message || ""}`)) throw { tooMany: true };
+        return !error;
+      }
+      const u = demoUser(), m = store.get(MFA_KEY(u.id)) || {};
+      if (!m.pending || !await window.SBTotp.check(m.pending, t)) return false;
+      store.set(MFA_KEY(u.id), { secret: m.pending, on: true, since: new Date().toISOString() }); sess.set(DEMO_KEY, { ...u, aal: 2 }); return true;
+    },
+    async cancel(id) {
+      if (mode === "supabase") { if (id) await client.auth.mfa.unenroll({ factorId: id }).catch(() => {}); return; }
+      const u = demoUser(), m = store.get(MFA_KEY(u.id)) || {}; delete m.pending; store.set(MFA_KEY(u.id), m);
+    },
+    async off(code) {
+      if (!await mfaCheck(code)) return false;
+      if (mode === "supabase") { for (const f of await verifiedFactors()) { const { error } = await client.auth.mfa.unenroll({ factorId: f.id }); if (error) throw error; } return true; }
+      store.del(MFA_KEY(demoUser().id)); return true;
+    },
+    demoCode: demoCodeNow,
+    lostPhone
+  };
+
+  window.SBAuth = { mode, client, session: () => sessionP, signOut, signOutEverywhere, keepDays: KEEP_MS / 864e5, pauseAccount, deleteAccount, accountInfo, changePassword, mfa, get user() { return current; } };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();

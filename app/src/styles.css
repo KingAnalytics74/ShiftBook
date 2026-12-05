@@ -1884,3 +1884,24 @@ body.cmsoon #cmMsgs #cmThread:not([hidden]) .cmbubbles{min-height:320px}
 .setdirty{margin:0;font-weight:600}
 /* Settings has its own Save bar at the bottom; the floating "Log shift" button would sit on it */
 body[data-view="settings"] .fab{display:none!important}
+/* 2-step verification (Settings → Security, and the sign-in code screen) */
+.mfapill{display:inline-block;vertical-align:2px;margin-left:6px;padding:2px 9px;border-radius:999px;font:700 11.5px/1.5 var(--f-body);background:var(--sunk);color:var(--muted)}
+.mfapill.on{background:var(--good-soft);color:var(--good)}
+.mfabox{margin:4px 0 14px;padding:16px;border-radius:14px;background:var(--sunk);display:flex;flex-direction:column;gap:10px}
+.mfasteps{margin:0;padding:0;list-style:none;counter-reset:mfa;display:flex;flex-direction:column;gap:16px}
+.mfasteps li{counter-increment:mfa;position:relative;padding-left:38px;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.mfasteps li::before{content:counter(mfa);position:absolute;left:0;top:-2px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 13px/1 var(--f-num);background:var(--ink);color:var(--surface)}
+.mfaqr{width:168px;height:168px;padding:10px;border-radius:12px;background:#fff;box-shadow:0 0 0 1px var(--line)}
+.mfakeyrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.mfakey{font-size:15px;letter-spacing:.06em;padding:6px 10px;border-radius:8px;background:var(--surface);color:var(--ink);overflow-wrap:break-word;user-select:all}
+.mfaopen{text-decoration:none}
+@media (max-width:559px){.mfabox .actions{flex-direction:column;align-items:stretch}.mfabox .actions .btn{width:100%}}
+.mfacode{max-width:240px}
+.mfabox .actions{margin:0}
+.mfabox .banner{margin:0}
+/* scanning the screen you're holding doesn't work: phones get the "add to app" link, computers the QR code */
+@media (pointer:fine){.mfabox:not(.noqr) .mfaopen{display:none}}
+@media (pointer:coarse){.mfaqr,.mfa-scan{display:none!important}}
+.mfahelp{margin:14px 0 4px}
+.mfahelp summary{cursor:pointer;font-weight:600;color:var(--ink)}
+.mfahelp p{margin:8px 0 0}
