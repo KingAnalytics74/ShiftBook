@@ -131,7 +131,7 @@
         <button type="button" class="sidelink" data-go="holiday"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18M6 20c0-6 2.7-10 6-12M12 8c3.3 2 6 6 6 12"/><circle cx="12" cy="5" r="2"/></svg><span>Holiday<small id="sideHol"></small></span></button>
         <button type="button" class="sidelink" data-gopane="sheet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Timesheet</span></button>
         <button type="button" class="sidelink" data-gopane="takehome"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg><span>Payslip check</span></button>
-        <button type="button" class="sidelink" data-go="profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Your work and pay</span></button>
+        <button type="button" class="sidelink" data-setsec="work"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Your work and pay</span></button>
       </nav>
       <div class="sidefoot">
         <div class="sidesup" id="sideSup" hidden>
@@ -734,73 +734,196 @@
     <!-- SETTINGS: opened from the gear in the header -->
     <section class="view" id="view-settings" hidden>
       <h2 class="vtitle">Settings</h2>
-      <div class="card" id="acctCard">
-        <h2>Your account</h2>
-        <dl class="pfdl acctinfo" id="acctInfo"><div><dt>Signed in</dt><dd id="acctWho">…</dd></div></dl>
-        <details class="pwbox" id="pwBox" hidden>
-          <summary>Change password</summary>
-          <form id="pwForm" class="pwform" novalidate>
-            <p class="hint" style="margin:0">Use it to sign in with your email. If you sign in with Google or a code, this adds a password as another way in.</p>
-            <div class="field"><label for="pwNew">New password <span class="hint">at least 8 characters</span></label><input type="password" id="pwNew" autocomplete="new-password" autocapitalize="off" spellcheck="false"></div>
-            <div class="field"><label for="pwNew2">Type it again</label><input type="password" id="pwNew2" autocomplete="new-password" autocapitalize="off" spellcheck="false"></div>
-            <label class="check"><input type="checkbox" id="pwShow"> <span>Show passwords</span></label>
-            <div class="field" id="pwCodeRow" hidden><label for="pwCode">Code from your email</label><input type="text" id="pwCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></div>
-            <div class="banner" id="pwMsg" hidden role="status"></div>
-            <div class="actions"><button class="btn" type="submit" id="pwSave">Change password</button></div>
-          </form>
-        </details>
-        <div class="actions"><button type="button" class="btn secondary" id="signOutBtn" data-signout>Sign out</button></div>
-      </div>
-      <div class="card supcard" id="supCard" hidden>
-        <h2>Support Shiftbuck</h2>
-        <p class="supline" id="supCardTxt">Shiftbuck is free, with no adverts and no selling your data. If it helps you, a one-off payment of any amount keeps it going.</p>
-        <div class="actions"><button type="button" class="btn" data-support>Support Shiftbuck</button></div>
-        <p class="hint" style="margin:10px 0 0">A payment to WesByte Systems, who make Shiftbuck. It isn't a charity donation, so Gift Aid doesn't apply.</p>
-      </div>
-      <div class="card" id="helpCard">
-        <h2>Help and contact</h2>
-        <p class="hint" style="margin:0 0 12px">Questions, problems or ideas? Write to the Shiftbuck team. Only you and the team can read your messages.</p>
-        <div class="actions"><button type="button" class="btn secondary" id="contactTeam">Message the Shiftbuck team</button></div>
-      </div>
-      <div class="card">
-        <h2>Your data</h2>
-        <p class="hint" style="margin:0 0 12px">Download a copy of everything you have saved in Shiftbuck.</p>
-        <div class="actions"><button class="btn secondary" id="backupBtn">Back up all data</button></div>
-      </div>
-      <div class="card" id="aboutCard">
-        <h2>About and legal</h2>
-        <nav class="aboutlist" aria-label="About and legal">
-          <a href="#privacy" data-info="privacy">Privacy notice</a>
-          <a href="#terms" data-info="terms">Terms of use</a>
-          <button type="button" data-cookie-settings>Cookie settings</button>
-          <a href="/#faq" target="_blank" rel="noopener">Help and FAQ<span class="sr"> (opens the Shiftbuck website)</span></a>
+      <div class="setlayout">
+        <nav class="setnav" id="setNav" aria-label="Settings sections">
+          <button type="button" data-sec="account"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Account</span></button>
+          <button type="button" data-sec="security"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.2 8.6-7 10-3.8-1.4-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Security</span></button>
+          <button type="button" data-sec="work"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18"/></svg><span>Work and pay</span></button>
+          <button type="button" data-sec="look"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></svg><span>Appearance</span></button>
+          <button type="button" data-sec="device"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg><span>This device</span></button>
+          <button type="button" data-sec="help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6M12 17h.01"/></svg><span>Help and support</span></button>
+          <button type="button" data-sec="data"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/></svg><span>Your data</span></button>
+          <button type="button" data-sec="legal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg><span>About and legal</span></button>
         </nav>
-      </div>
-      <div class="card" id="dangerCard">
-        <h2>Pause or delete your account</h2>
-        <div class="acctpause">
-          <p class="hint" style="margin:0">Taking a break from care work? <b>Pause your account</b>: you'll be signed
-            out and everything is kept until you come back and reactivate it.</p>
-          <button type="button" class="btn secondary" id="pauseBtn">Pause my account</button>
-          <div class="confirm" id="pauseConfirm" hidden>
-            <span>Pause your account? You'll be signed out. Sign in any time to reactivate it.</span>
-            <div class="actions"><button type="button" class="btn" id="pauseYes">Yes, pause it</button><button
-                type="button" class="btn secondary" id="pauseNo">Keep it active</button></div>
-            <div class="banner bad" id="pauseErr" hidden></div>
+        <div class="setmain">
+        <section class="setsec" id="set-account" aria-labelledby="set-account-h">
+          <div class="sethead"><h2 id="set-account-h">Account</h2><p>Who you are signed in as.</p></div>
+          <div class="card" id="acctCard">
+            <dl class="pfdl acctinfo" id="acctInfo"><div><dt>Signed in</dt><dd id="acctWho">…</dd></div></dl>
+            <div class="actions"><button type="button" class="btn secondary" id="signOutBtn" data-signout>Sign out</button></div>
           </div>
-        </div>
-        <div class="acctpause">
-          <p class="hint" style="margin:0"><b>Delete my account</b>: removes your account and all your shifts,
-            payslips, spending and settings for good. It can't be undone, so download a backup first if you want one.</p>
-          <button type="button" class="btn danger" id="delAll">Delete my account</button>
-          <div class="confirm" id="delAllConfirm" hidden>
-            <span>This deletes your account and all your Shiftbuck data. It can't be undone. Type <b>DELETE</b> to
-              confirm.</span>
-            <input type="text" id="delAllType" autocomplete="off" autocapitalize="characters" spellcheck="false"
-              aria-label="Type DELETE to confirm">
-            <div class="actions"><button type="button" class="btn danger" id="delAllYes" disabled>Delete everything</button><button
-                type="button" class="btn secondary" id="delAllNo">Keep my account</button></div>
+        </section>
+        <section class="setsec" id="set-security" aria-labelledby="set-security-h">
+          <div class="sethead"><h2 id="set-security-h">Security</h2><p>How you sign in, and how to keep your account safe.</p></div>
+          <div class="card" id="secCard">
+            <dl class="pfdl" id="secInfo"></dl>
+            <details class="pwbox" id="pwBox" hidden>
+              <summary>Change password</summary>
+              <form id="pwForm" class="pwform" novalidate>
+                <p class="hint" style="margin:0">Use it to sign in with your email. If you sign in with Google or a code, this adds a password as another way in.</p>
+                <div class="field"><label for="pwNew">New password <span class="hint">at least 8 characters</span></label><input type="password" id="pwNew" autocomplete="new-password" autocapitalize="off" spellcheck="false"></div>
+                <div class="field"><label for="pwNew2">Type it again</label><input type="password" id="pwNew2" autocomplete="new-password" autocapitalize="off" spellcheck="false"></div>
+                <label class="check"><input type="checkbox" id="pwShow"> <span>Show passwords</span></label>
+                <div class="field" id="pwCodeRow" hidden><label for="pwCode">Code from your email</label><input type="text" id="pwCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></div>
+                <div class="banner" id="pwMsg" hidden role="status"></div>
+                <div class="actions"><button class="btn" type="submit" id="pwSave">Change password</button></div>
+              </form>
+            </details>
+            <div class="secrow">
+              <div><b>Sign out of every device</b><span class="hint">Lost a phone, or signed in on a shared computer? This signs you out everywhere, including here.</span></div>
+              <button type="button" class="btn secondary" id="outAllBtn">Sign out everywhere</button>
+            </div>
+            <div class="confirm" id="outAllConfirm" hidden>
+              <span>Sign out of Shiftbuck on every phone and computer? You'll need to sign in again on each one.</span>
+              <div class="actions"><button type="button" class="btn" id="outAllYes">Yes, sign out everywhere</button><button type="button" class="btn secondary" id="outAllNo">Cancel</button></div>
+            </div>
+            <p class="hint sectip">Shiftbuck never asks for your password or a sign-in code by email, text or message. If someone does, don't share it.</p>
           </div>
+        </section>
+        <section class="setsec" id="set-work" aria-labelledby="set-work-h">
+          <div class="sethead"><h2 id="set-work-h">Work and pay</h2><p>Your name, pay rates, pay month, shifts and workplaces. Change anything you set up when you joined.</p></div>
+          <div class="card" id="workCard">
+            <p class="hint setintro">Shiftbuck uses these to work out what each shift pays. Only you can see them.</p>
+            <form id="setForm" class="settings" novalidate>
+              <fieldset class="setgrp">
+                <legend>About you</legend>
+              <div class="field"><label for="sName">Name</label><input type="text" id="sName"></div>
+              <div class="field"><label for="sRole">Role</label><input type="text" id="sRole"></div>
+              <div class="field"><label for="sWork">Kind of work</label><select id="sWork"><option value="care">Care or support work</option><option value="other">Factory, warehouse or other</option></select></div>
+              </fieldset>
+              <fieldset class="setgrp">
+                <legend>Pay</legend><p class="hint setgrphint">From your contract or payslip.</p>
+              <div class="field"><label for="sRate">Hourly rate (£)</label><input type="number" id="sRate" step="0.01"
+                  min="0"></div>
+              <div class="field"><label for="sSleep">Sleep-in rate (£/night)</label><input type="number" id="sSleep"
+                  step="0.01" min="0"></div>
+              <div class="field"><label for="sStart">Pay month starts on day <span class="hint">1 to 31 · 31 = last day of the month</span></label><input type="number" id="sStart" min="1" max="31" inputmode="numeric"></div>
+            <div class="field"><label for="sFare">Usual bus fare per shift (£) <span class="hint">there and back · 0 if
+                    you don't take the bus</span></label><input type="number" id="sFare" step="0.05" min="0" max="200"
+                  inputmode="decimal"></div>
+              </fieldset>
+              <fieldset class="setgrp">
+                <legend>Your shifts</legend>
+            <div class="field" style="grid-column:1/-1"><span class="hint">Each one becomes a button when you log a shift. Times past midnight are fine, for example 20:00 to 08:00.</span>
+              <div class="stlist" id="stList"></div>
+              <div class="actions"><button type="button" class="btn secondary" id="stAdd">+ Add a shift type</button></div>
+              <span class="lbl" style="margin-top:10px">Add a common shift</span>
+              <div class="obchips" id="stLib"></div></div>
+              </fieldset>
+              <fieldset class="setgrp">
+                <legend>Workplaces</legend>
+              <div class="field"><label for="sUsers">Your workplaces <span class="hint">short names, comma-separated,
+                    never a person's name</span></label><input type="text" id="sUsers"></div>
+              <div class="field" style="grid-column:1/-1"><span class="lbl">Rename a workplace in every shift</span>
+                <div class="row2"><select id="rnFrom" aria-label="Workplace to change"></select><input type="text" id="rnTo"
+                    maxlength="20" autocomplete="off" placeholder="e.g. Site 2" aria-label="New workplace name">
+                </div>
+                <div class="actions" style="margin-top:8px"><button type="button" class="btn secondary" id="rnBtn">Rename in
+                    all shifts</button><button type="button" class="btn secondary" id="rmBtn">Remove from all
+                    shifts</button></div>
+                <span class="hint">Old shifts change too. If you added people's names before, rename them to a workplace
+                  or remove them here. Removing keeps the shifts and only takes the name off.</span>
+              </div>
+              </fieldset>
+              <div class="actions setsave"><button class="btn" type="submit" id="setSave">Save changes</button><span class="hint setdirty" id="setDirty" hidden>You have changes that aren't saved yet.</span></div>
+            </form>
+          </div>
+          <div class="card setlinks">
+            <nav class="aboutlist" aria-label="More pay settings">
+              <button type="button" data-gopane="takehome"><span>Tax, pension and student loan <small>used for your take-home pay</small></span></button>
+              <button type="button" data-go="holiday"><span>Holiday allowance and leave year <small>on the Holiday page</small></span></button>
+            </nav>
+          </div>
+        </section>
+        <section class="setsec" id="set-look" aria-labelledby="set-look-h">
+          <div class="sethead"><h2 id="set-look-h">Appearance</h2><p>How Shiftbuck looks on this device.</p></div>
+          <div class="card">
+            <h3>Theme</h3>
+            <div class="themepick" role="radiogroup" aria-label="Theme">
+              <label class="tp tp-light"><input type="radio" name="setTheme" value="light"><span class="tpv" aria-hidden="true"><i></i><b></b><b></b></span><span class="tpn">Light</span></label>
+              <label class="tp tp-dark"><input type="radio" name="setTheme" value="dark"><span class="tpv" aria-hidden="true"><i></i><b></b><b></b></span><span class="tpn">Dark</span></label>
+              <label class="tp tp-system"><input type="radio" name="setTheme" value="system"><span class="tpv" aria-hidden="true"><i></i><b></b><b></b></span><span class="tpn">Match this device</span></label>
+            </div>
+            <label class="switchrow">
+              <span><b>Reduce animations</b><span class="hint">Less movement: charts and screens appear without moving. If your phone is set to reduce motion, Shiftbuck already follows it.</span></span>
+              <input type="checkbox" role="switch" id="setCalm">
+            </label>
+          </div>
+        </section>
+        <section class="setsec" id="set-device" aria-labelledby="set-device-h">
+          <div class="sethead"><h2 id="set-device-h">This device</h2><p>Choices kept on this phone or computer only. Your other devices keep their own.</p></div>
+          <div class="card">
+            <div class="field"><label for="setStart">Open Shiftbuck on</label>
+              <select id="setStart"><option value="last">Where I left off</option><option value="overview">Home</option><option value="stats">Stats</option></select></div>
+            <nav class="aboutlist" aria-label="Device choices">
+              <button type="button" data-cookie-settings><span>Cookies and analytics <small>change what you agreed to on this device</small></span></button>
+            </nav>
+            <div class="secrow">
+              <div><b>Reset this device's choices</b><span class="hint">Puts the theme, animations and start screen back to how they were. Your shifts and pay aren't touched.</span></div>
+              <button type="button" class="btn secondary" id="devReset">Reset</button>
+            </div>
+          </div>
+        </section>
+        <section class="setsec" id="set-help" aria-labelledby="set-help-h">
+          <div class="sethead"><h2 id="set-help-h">Help and support</h2><p>Questions, problems or ideas.</p></div>
+          <div class="card" id="helpCard">
+            <p class="hint" style="margin:0 0 12px">Write to the Shiftbuck team. Only you and the team can read your messages.</p>
+            <div class="actions"><button type="button" class="btn secondary" id="contactTeam">Message the Shiftbuck team</button></div>
+            <nav class="aboutlist" aria-label="Help" style="margin-top:8px">
+              <a href="/#faq" target="_blank" rel="noopener">Help and FAQ<span class="sr"> (opens the Shiftbuck website)</span></a>
+            </nav>
+          </div>
+          <div class="card supcard" id="supCard" hidden>
+            <h2>Support Shiftbuck</h2>
+            <p class="supline" id="supCardTxt">Shiftbuck is free, with no adverts and no selling your data. If it helps you, a one-off payment of any amount keeps it going.</p>
+            <div class="actions"><button type="button" class="btn" data-support>Support Shiftbuck</button></div>
+            <p class="hint" style="margin:10px 0 0">A payment to WesByte Systems, who make Shiftbuck. It isn't a charity donation, so Gift Aid doesn't apply.</p>
+          </div>
+        </section>
+        <section class="setsec" id="set-data" aria-labelledby="set-data-h">
+          <div class="sethead"><h2 id="set-data-h">Your data</h2><p>Take a copy, take a break, or leave.</p></div>
+          <div class="card">
+            <h3>Back up</h3>
+            <p class="hint" style="margin:0 0 12px">Download a copy of everything you have saved in Shiftbuck.</p>
+            <div class="actions"><button class="btn secondary" id="backupBtn">Back up all data</button></div>
+          </div>
+          <div class="card" id="dangerCard">
+            <h2>Pause or delete your account</h2>
+            <div class="acctpause">
+              <p class="hint" style="margin:0">Taking a break from care work? <b>Pause your account</b>: you'll be signed
+                out and everything is kept until you come back and reactivate it.</p>
+              <button type="button" class="btn secondary" id="pauseBtn">Pause my account</button>
+              <div class="confirm" id="pauseConfirm" hidden>
+                <span>Pause your account? You'll be signed out. Sign in any time to reactivate it.</span>
+                <div class="actions"><button type="button" class="btn" id="pauseYes">Yes, pause it</button><button
+                    type="button" class="btn secondary" id="pauseNo">Keep it active</button></div>
+                <div class="banner bad" id="pauseErr" hidden></div>
+              </div>
+            </div>
+            <div class="acctpause">
+              <p class="hint" style="margin:0"><b>Delete my account</b>: removes your account and all your shifts,
+                payslips, spending and settings for good. It can't be undone, so download a backup first if you want one.</p>
+              <button type="button" class="btn danger" id="delAll">Delete my account</button>
+              <div class="confirm" id="delAllConfirm" hidden>
+                <span>This deletes your account and all your Shiftbuck data. It can't be undone. Type <b>DELETE</b> to
+                  confirm.</span>
+                <input type="text" id="delAllType" autocomplete="off" autocapitalize="characters" spellcheck="false"
+                  aria-label="Type DELETE to confirm">
+                <div class="actions"><button type="button" class="btn danger" id="delAllYes" disabled>Delete everything</button><button
+                    type="button" class="btn secondary" id="delAllNo">Keep my account</button></div>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section class="setsec" id="set-legal" aria-labelledby="set-legal-h">
+          <div class="sethead"><h2 id="set-legal-h">About and legal</h2><p>Shiftbuck is made by WesByte Systems.</p></div>
+          <div class="card" id="aboutCard">
+            <nav class="aboutlist" aria-label="About and legal">
+              <a href="#privacy" data-info="privacy">Privacy notice</a>
+              <a href="#terms" data-info="terms">Terms of use</a>
+            </nav>
+          </div>
+        </section>
         </div>
       </div>
     </section>
@@ -828,43 +951,8 @@
         <nav class="aboutlist" aria-label="More about your work">
           <button type="button" data-go="holiday"><span>Holiday <small id="pfHol"></small></span></button>
           <button type="button" data-gopane="sheet"><span>Timesheet <small>every shift this pay period</small></span></button>
+          <button type="button" data-setsec="work"><span>Work and pay settings <small>name, rates, pay month, shifts, workplaces</small></span></button>
         </nav>
-      </div>
-      <div class="card" id="workCard">
-        <h2>Your work and pay</h2>
-        <p class="hint" style="margin:-6px 0 14px">Shiftbuck uses these to work out what each shift pays. Only you can see them.</p>
-        <form id="setForm" class="settings" novalidate>
-          <div class="field"><label for="sName">Name</label><input type="text" id="sName"></div>
-          <div class="field"><label for="sRole">Role</label><input type="text" id="sRole"></div>
-          <div class="field"><label for="sRate">Hourly rate (£)</label><input type="number" id="sRate" step="0.01"
-              min="0"></div>
-          <div class="field"><label for="sSleep">Sleep-in rate (£/night)</label><input type="number" id="sSleep"
-              step="0.01" min="0"></div>
-          <div class="field"><label for="sStart">Pay month starts on day <span class="hint">1 to 31 · 31 = last day of the month</span></label><input type="number" id="sStart" min="1" max="31" inputmode="numeric"></div>
-          <div class="field"><label for="sUsers">Workplaces <span class="hint">short names, comma-separated,
-                never a person's name</span></label><input type="text" id="sUsers"></div>
-          <div class="field" style="grid-column:1/-1"><span class="lbl">Rename a workplace in every shift</span>
-            <div class="row2"><select id="rnFrom" aria-label="Workplace to change"></select><input type="text" id="rnTo"
-                maxlength="20" autocomplete="off" placeholder="e.g. Site 2" aria-label="New workplace name">
-            </div>
-            <div class="actions" style="margin-top:8px"><button type="button" class="btn secondary" id="rnBtn">Rename in
-                all shifts</button><button type="button" class="btn secondary" id="rmBtn">Remove from all
-                shifts</button></div>
-            <span class="hint">Old shifts change too. If you added people's names before, rename them to a workplace
-              or remove them here. Removing keeps the shifts and only takes the name off.</span>
-          </div>
-          <div class="field"><label for="sWork">Kind of work</label><select id="sWork"><option value="care">Care or support work</option><option value="other">Factory, warehouse or other</option></select></div>
-        <div class="field" style="grid-column:1/-1"><span class="lbl">Your shift types</span>
-          <span class="hint">Each one becomes a button when you log a shift. Times past midnight are fine, for example 20:00 to 08:00.</span>
-          <div class="stlist" id="stList"></div>
-          <div class="actions"><button type="button" class="btn secondary" id="stAdd">+ Add a shift type</button></div>
-          <span class="lbl" style="margin-top:10px">Add a common shift</span>
-          <div class="obchips" id="stLib"></div></div>
-        <div class="field"><label for="sFare">Usual bus fare per shift (£) <span class="hint">there and back · 0 if
-                you don't take the bus</span></label><input type="number" id="sFare" step="0.05" min="0" max="200"
-              inputmode="decimal"></div>
-          <div class="actions" style="grid-column:1/-1"><button class="btn" type="submit" id="setSave">Save changes</button></div>
-        </form>
       </div>
     </section>
 

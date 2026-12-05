@@ -23,7 +23,7 @@
   function sync() {
     stop();
     if (!wide.matches) return;
-    if (reduce.matches) { el.classList.add("still"); show(TOTAL); return; }
+    if (reduce.matches || (window.SBCalm && window.SBCalm())) { el.classList.add("still"); show(TOTAL); return; }
     el.classList.remove("still"); cycle();
   }
   wide.addEventListener("change", sync); reduce.addEventListener("change", sync);

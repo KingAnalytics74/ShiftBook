@@ -3,7 +3,7 @@
    - motion is a spring that starts from where the thing is right now and inherits the finger's speed;
    - where something lands is worked out from its momentum (the exponential-decay projection, rate 0.998). */
 
-const reduce = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reduce = () => (window.SBCalm ? window.SBCalm() : matchMedia("(prefers-reduced-motion: reduce)").matches);
 
 // A damped spring on one number. damping 1 = critically damped (no bounce); lower bounces. Velocity is in units per second.
 export function spring({ from, to, velocity = 0, response = 0.4, damping = 1, onUpdate, onDone }) {

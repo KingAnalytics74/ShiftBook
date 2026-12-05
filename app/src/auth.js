@@ -14,6 +14,7 @@
  *   SBAuth.session()       Promise that resolves with { id, email, phone } once someone is signed in
  *   SBAuth.client          the Supabase client (null in demo mode)
  *   SBAuth.signOut()       signs out and reloads
+ *   SBAuth.signOutEverywhere()  signs out on every device (all sessions), then reloads
  *   SBAuth.deleteAccount() deletes the account itself (after app.js has deleted the data)
  *   SBAuth.accountInfo()   { email, phone, methods, since, lastIn, canPassword } for Settings
  *   SBAuth.changePassword(pw, code?)  { ok } | { error } | { needCode } (Supabase's "secure password change" emails a code)
@@ -56,7 +57,7 @@
   const root = () => $("#authBox");
 
   // ---- motion: one small system. Springs for movement, ease-out for fades, nothing when reduced motion is on ----
-  const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const calm = () => (window.SBCalm ? window.SBCalm() : matchMedia("(prefers-reduced-motion: reduce)").matches);
   const tok = n => getComputedStyle(document.body).getPropertyValue(n).trim();
   function play(el, frames, opts) {
     if (!el || !el.animate || calm()) return;
@@ -550,6 +551,12 @@
     try { localStorage.removeItem(SINCE); sessionStorage.setItem("shiftbook:signedout", "1"); } catch (e) {}
     location.reload();
   }
+  // Ends the session on every device (Supabase revokes all refresh tokens), then this one reloads to sign-in.
+  async function signOutEverywhere() {
+    if (mode === "supabase") { try { await client.auth.signOut({ scope: "global" }); } catch (e) {} } else sess.del(DEMO_KEY);
+    try { localStorage.removeItem(SINCE); sessionStorage.setItem("shiftbook:signedout", "1"); } catch (e) {}
+    location.reload();
+  }
   async function deleteAccount() {
     if (mode === "supabase") { const { error } = await client.rpc("delete_my_account"); if (error) throw error; await client.auth.signOut(); }
     else { const u = sess.get(DEMO_KEY); if (u) { demoDrop(u.phone || u.email); store.del("shiftbook:" + acctPath(u.id)); } sess.del(DEMO_KEY); }
@@ -630,6 +637,6 @@
     return { error: "Your password didn't change. Check your connection and try again." };
   }
 
-  window.SBAuth = { mode, client, session: () => sessionP, signOut, pauseAccount, deleteAccount, accountInfo, changePassword, get user() { return current; } };
+  window.SBAuth = { mode, client, session: () => sessionP, signOut, signOutEverywhere, keepDays: KEEP_MS / 864e5, pauseAccount, deleteAccount, accountInfo, changePassword, get user() { return current; } };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();
