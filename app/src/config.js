@@ -21,6 +21,9 @@ window.SHIFTBOOK_CONFIG = {
   // so Google shows "shiftbuck.com" instead of the Supabase address. Leave it empty to use the old redirect.
   // shiftbuck.com must be listed under that client's "Authorised JavaScript origins". The ID is safe to publish.
   googleClientId: "428650943675-h477jnm09rcueeernr4uekgp4057cq0t.apps.googleusercontent.com",
+  // Shown on the 2-step verification screen under "Lost your phone, or no code?", for people locked out of their
+  // account. Leave it empty and the screen just says to contact WesByte Systems.
+  supportEmail: "",
   defaultCountryCode: "+44", // used when someone types a UK number like 07700 900123
   // Community: false shows "Coming soon" (with messages to the Shiftbuck team still working). Set to true to open
   // posts, spaces and messages between carers.

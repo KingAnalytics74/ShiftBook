@@ -19,6 +19,9 @@ If you think you've found a security problem, **don't open a public GitHub issue
 **Sign-in**
 - Passwords are stored by Supabase Auth as a hash, never as typed. They must be at least 8 characters and not an obvious one. Reset links expire after an hour.
 - "Forgot your password?" gives the same answer whether or not an account exists.
+- **2-step verification** (Settings → Security): anyone can add an authenticator app such as Google Authenticator, Microsoft Authenticator or 1Password. After that, every new sign-in asks for its 6-digit code before the app opens, including Google sign-in and password-reset links. Turning it off needs a current code.
+  - It's enforced in the database, not just the screens. `public.mfa_ok()` in `supabase/schema.sql` is true for a session that passed the code (`aal2`) or for someone who hasn't turned 2-step on. A restrictive policy on `documents`, and checks in the message, post, moderator and delete-account functions, refuse everyone else. So a stolen password gets nothing, even by calling the API directly.
+  - A device stays verified for as long as it stays signed in (7 days), so people aren't asked on every visit.
 
 **In the browser**
 - **Content Security Policy** (in each page's `<head>`): only this site's own scripts can run, and the app can only connect to Supabase. Any injected script is blocked.
@@ -63,3 +66,29 @@ With `app/src/config.js` empty, there are no real accounts. Data stays in the br
 
 - A new outside service (analytics, CAPTCHA, a custom Supabase domain) must be added to the Content Security Policy in `app/index.html`, the privacy notice, and this page.
 - Database changes need founder and Data Analyst sign-off (see CONTRIBUTING.md). Keep row-level security on for every table, and run the schema twice to check it re-runs cleanly.
+
+## 2-step verification: owner steps
+
+1. **Turn it on in the database.** Run `supabase/schema.sql` again in Supabase → SQL Editor. It is safe to run over the existing database: it only adds `mfa_ok()` and the new checks.
+2. **Check that Supabase allows it.** In Supabase → Authentication → Multi-Factor, **TOTP (App Authenticator)** must be enabled. It's on by default.
+3. **Optional: set a contact email.** Put an address in `supportEmail` in `app/src/config.js`. It shows on the sign-in code screen under "Lost your phone, or no code?".
+
+### Someone has lost their phone
+
+Supabase can't send backup codes. So:
+
+1. Check it's really them, for example with a reply from the email address on their account.
+2. In Supabase → SQL Editor, find their user id:
+
+   ```sql
+   select id from auth.users where email = 'their@email';
+   ```
+
+3. Remove their authenticator:
+
+   ```sql
+   delete from auth.mfa_factors where user_id = '<that id>';
+   ```
+
+They can then sign in as usual and turn 2-step verification on again with their new phone.
+

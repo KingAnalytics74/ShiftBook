@@ -1106,7 +1106,77 @@ import "./scene.js";
       + row("Stays signed in", `${keep} days on each device`);
     $("#pwBox").hidden = !a.canPassword;
     $("#outAllBtn").closest(".secrow").hidden = a.mode !== "supabase";
+    mfaRender();
   }
+
+  // ---- 2-step verification (Settings → Security) ----
+  let mfaPending = null, mfaTick = null;
+  const mfaMsg = (sel, kind, text) => { const m = $(sel); m.className = "banner " + kind; m.textContent = text; m.hidden = !text; };
+  const mfaDay = v => v ? new Date(v).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
+  // demo mode shows the code the app would show, as the sign-in screens do
+  function mfaDemo(sel) {
+    clearInterval(mfaTick); const A = window.SBAuth, el = $(sel);
+    if (!A || A.mode !== "demo") { el.hidden = true; return; }
+    const show = async () => { el.hidden = false; el.innerHTML = `Demo mode: the code right now is <b class="num">${esc(await A.mfa.demoCode())}</b>`; };
+    show(); mfaTick = setInterval(() => { if ($(sel).offsetParent) show(); else clearInterval(mfaTick); }, 5000);
+  }
+  async function mfaRender() {
+    const A = window.SBAuth; if (!A || !A.mfa) return;
+    let st; try { st = await A.mfa.status(); } catch (e) { return; }
+    $("#mfaRow").hidden = false;
+    $("#mfaPill").textContent = st.on ? "On" : "Off"; $("#mfaPill").classList.toggle("on", st.on);
+    $("#mfaState").textContent = st.on ? `Turned on${st.since ? " " + mfaDay(st.since) : ""}. Each new sign-in asks for a code from your authenticator app.` : "Asks for a code from an app on your phone when you sign in, so a stolen password isn't enough to get in.";
+    $("#mfaBtn").textContent = st.on ? "Turn off" : "Turn on"; $("#mfaBtn").dataset.on = st.on ? "1" : "";
+    $("#mfaBtn").hidden = !$("#mfaSetup").hidden || !$("#mfaOff").hidden;
+  }
+  function mfaClose() { clearInterval(mfaTick); $("#mfaSetup").hidden = true; $("#mfaOff").hidden = true; $("#mfaBtn").hidden = false; $("#mfaBtn").focus(); }
+  $("#mfaBtn").onclick = async () => {
+    const A = window.SBAuth, btn = $("#mfaBtn");
+    if (btn.dataset.on) { $("#mfaOff").hidden = false; btn.hidden = true; $("#mfaOffCode").value = ""; mfaMsg("#mfaOffMsg", "", ""); mfaDemo("#mfaDemoOff"); $("#mfaOffCode").focus(); return; }
+    btn.disabled = true;
+    try { mfaPending = await A.mfa.start(); }
+    catch (e) { btn.disabled = false; toast(/disabled|not enabled|mfa_totp/i.test((e && (e.code || e.message)) || "") ? "2-step verification isn't switched on for Shiftbuck yet" : "That didn't start. Check your connection and try again."); return; }
+    btn.disabled = false; btn.hidden = true;
+    const p = mfaPending;
+    $("#mfaQr").hidden = !p.qr; if (p.qr) $("#mfaQr").src = p.qr;
+    $("#mfaSetup").classList.toggle("noqr", !p.qr);
+    $(".mfa-scan").hidden = !p.qr;
+    $("#mfaOpen").href = p.uri;
+    $("#mfaKey").textContent = p.secret.replace(/(.{4})/g, "$1 ").trim();
+    $("#mfaCode").value = ""; mfaMsg("#mfaMsg", "", "");
+    $("#mfaSetup").hidden = false; mfaDemo("#mfaDemoSet");
+    $("#mfaSetup").scrollIntoView({ block: "nearest", behavior: window.SBCalm && SBCalm() ? "auto" : "smooth" });
+  };
+  $("#mfaCopy").onclick = async () => {
+    try { await navigator.clipboard.writeText(mfaPending ? mfaPending.secret : ""); toast("Key copied"); } catch (e) { toast("Select the key and copy it"); }
+  };
+  const digitsOnly = (inp, go) => { inp.addEventListener("input", () => { inp.value = inp.value.replace(/\D/g, "").slice(0, 6); if (inp.value.length === 6) go(); }); inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); go(); } }); };
+  async function mfaTurnOn() {
+    const btn = $("#mfaOnBtn"), code = $("#mfaCode").value;
+    if (code.length !== 6 || btn.disabled) { if (code.length !== 6) mfaMsg("#mfaMsg", "bad", "Type the 6-digit code your app shows for Shiftbuck."); return; }
+    btn.disabled = true;
+    try {
+      if (!await window.SBAuth.mfa.finish(mfaPending.id, code)) { mfaMsg("#mfaMsg", "bad", "That code didn't work. Check Shiftbuck was added to the app, then type the newest code: each one lasts 30 seconds."); $("#mfaCode").select(); return; }
+      mfaPending = null; mfaClose(); toast("2-step verification is on"); renderAccount();
+    } catch (e) { mfaMsg("#mfaMsg", "bad", e && e.tooMany ? "Too many tries. Wait a minute, then try again." : "That didn't work. Check your connection and try again."); }
+    finally { btn.disabled = false; }
+  }
+  digitsOnly($("#mfaCode"), mfaTurnOn);
+  $("#mfaOnBtn").onclick = mfaTurnOn;
+  $("#mfaCancel").onclick = async () => { const p = mfaPending; mfaPending = null; mfaClose(); if (p) try { await window.SBAuth.mfa.cancel(p.id); } catch (e) { } };
+  async function mfaTurnOff() {
+    const btn = $("#mfaOffYes"), code = $("#mfaOffCode").value;
+    if (code.length !== 6 || btn.disabled) { if (code.length !== 6) mfaMsg("#mfaOffMsg", "bad", "Type the 6-digit code your app shows for Shiftbuck."); return; }
+    btn.disabled = true;
+    try {
+      if (!await window.SBAuth.mfa.off(code)) { mfaMsg("#mfaOffMsg", "bad", "That code didn't work. Type the newest code for Shiftbuck from your app."); $("#mfaOffCode").select(); return; }
+      mfaClose(); toast("2-step verification is off"); renderAccount();
+    } catch (e) { mfaMsg("#mfaOffMsg", "bad", e && e.tooMany ? "Too many tries. Wait a minute, then try again." : "That didn't work. Check your connection and try again."); }
+    finally { btn.disabled = false; }
+  }
+  digitsOnly($("#mfaOffCode"), mfaTurnOff);
+  $("#mfaOffYes").onclick = mfaTurnOff;
+  $("#mfaOffNo").onclick = mfaClose;
   const pwMsg = (kind, text) => { const m = $("#pwMsg"); m.className = "banner " + kind; m.textContent = text; m.hidden = !text; };
   $("#pwShow").addEventListener("change", e => { ["#pwNew", "#pwNew2"].forEach(q => { $(q).type = e.target.checked ? "text" : "password"; }); });
   $("#pwForm").addEventListener("input", () => { if ($("#pwMsg").classList.contains("bad")) pwMsg("", ""); });
