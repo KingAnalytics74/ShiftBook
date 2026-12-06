@@ -554,7 +554,9 @@ import "./scene.js";
       if (!(to > 0)) return;
       let last = "";
       const step = t => {
-        if (last && el.textContent !== last) return; // something else updated it: leave it alone
+        // something else updated it (a new figure after saving a shift): stop, so the old figure isn't put back.
+        // Before the first frame, compare with the figure the count started from.
+        if (el.textContent !== (last || txt)) return;
         const p = Math.min(1, (t - t0) / 900), e = 1 - Math.pow(1 - p, 3);
         last = p < 1 ? m[1] + (to * e).toLocaleString("en-GB", { minimumFractionDigits: dec, maximumFractionDigits: dec }) : txt;
         el.textContent = last; if (p < 1) requestAnimationFrame(step);
