@@ -191,7 +191,7 @@ import "./scene.js";
     const nice = Math.ceil(max / 200) * 200;
     const bw = (W - padL * 2) / n, inner = Math.min(56, bw * 0.6);
     const y = v => H - padB - (v / nice) * (H - padB - padT);
-    let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Weekly earnings, Monday to Sunday: ${wks.map(w => `week to ${fmt(w.to, { weekday: "long", day: "numeric", month: "short" })} ${gbp(wTot(w))}`).join(", ")}">`;
+    let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Weekly earnings, Monday to Sunday: ${wks.map(w => `${fmt(w.from, { day: "numeric", month: "short" })} to ${fmt(w.to, { day: "numeric", month: "short" })} ${gbp(wTot(w))}`).join(", ")}">`;
     [0, 0.5, 1].forEach(f => { const yy = y(nice * f); svg += `<line x1="${padL}" x2="${W - padL}" y1="${yy}" y2="${yy}" stroke="var(--line)" stroke-width="1"/>`; });
     wks.forEach((w, i) => {
       const x = padL + i * bw + (bw - inner) / 2, tot = wTot(w);
@@ -200,16 +200,19 @@ import "./scene.js";
       if (w.sleep) svg += `<rect class="bar" style="--d:${i * 60 + 160}ms" x="${x}" y="${ys}" width="${inner}" height="${yh - ys}" fill="var(--night)" rx="3"/>`;
       if (w.hol) svg += `<rect class="bar" style="--d:${i * 60 + 240}ms" x="${x}" y="${yt}" width="${inner}" height="${ys - yt}" fill="var(--good)" rx="3"/>`;
       svg += `<text class="tot" x="${x + inner / 2}" y="${yt - 6}" text-anchor="middle">${tot ? "£" + Math.round(tot) : ""}</text>`;
-      svg += `<text x="${x + inner / 2}" y="${H - padB + 15}" text-anchor="middle">to ${fmt(w.to, { weekday: "short" })}</text>`;
-      svg += `<text x="${x + inner / 2}" y="${H - padB + 28}" text-anchor="middle">${fmt(w.to, { day: "numeric", month: "short" })}</text>`;
+      // each bar's dates: "26 Nov –" over "29 Nov", so the pay period reads 26th to 25th across the bars
+      const one = ymd(w.from) === ymd(w.to), dm = d => fmt(d, { day: "numeric", month: "short" });
+      svg += `<text x="${x + inner / 2}" y="${H - padB + 15}" text-anchor="middle">${one ? fmt(w.to, { weekday: "short" }) : dm(w.from) + " –"}</text>`;
+      svg += `<text x="${x + inner / 2}" y="${H - padB + 28}" text-anchor="middle">${dm(w.to)}</text>`;
     });
     $("#weekly").innerHTML = svg + "</svg>"; motion($("#weekly"));
+    $("#weeklyHint").textContent = `${fmt(p.start, { day: "numeric", month: "short" })} – ${fmt(p.end, { day: "numeric", month: "short" })}, week by week (Monday to Sunday).`;
 
     // insights
     const ins = [];
     if (t.shifts) {
       const best = sm.wks.reduce((a, w, i) => (w.hourly + w.sleep + w.hol > a.v ? { v: w.hourly + w.sleep + w.hol, i } : a), { v: -1, i: 0 });
-      ins.push(`The week to ${fmt(sm.wks[best.i].to, { weekday: "long", day: "numeric", month: "short" })} is your biggest week at <b class="num">${gbp(best.v)}</b>.`);
+      ins.push(`${fmt(sm.wks[best.i].from, { day: "numeric", month: "short" })} to ${fmt(sm.wks[best.i].to, { day: "numeric", month: "short" })} is your biggest week at <b class="num">${gbp(best.v)}</b>.`);
       ins.push(`Sleep-ins make up <b class="num">${Math.round((t.sleep / (t.gross || 1)) * 100)}%</b> of pay and lift your effective rate from ${gbp(state.cfg.hourlyRate)} to <b class="num">${gbp(eff)}</b> an hour.`);
       const top = [...sm.users.entries()].sort((a, b) => b[1].shifts - a[1].shifts)[0];
       if (top) ins.push(`${esc(top[0])} is on <b class="num">${Math.round((top[1].shifts / t.shifts) * 100)}%</b> of your shifts (${top[1].shifts} of ${t.shifts}).`);
