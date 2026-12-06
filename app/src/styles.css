@@ -1905,3 +1905,13 @@ body[data-view="settings"] .fab{display:none!important}
 .mfahelp{margin:14px 0 4px}
 .mfahelp summary{cursor:pointer;font-weight:600;color:var(--ink)}
 .mfahelp p{margin:8px 0 0}
+
+/* motion that shows what changed: "+£143" after saving a shift, a rest card pulsing twice when it turns amber or red */
+.hero{position:relative}
+.hero .bump{position:absolute;right:20px;top:46px;font-size:20px;font-weight:800;color:#7CF0B8;pointer-events:none;animation:bumpup .9s var(--m-out,ease-out) forwards}
+@keyframes bumpup{0%{opacity:0;transform:translateY(8px)}20%{opacity:1}100%{opacity:0;transform:translateY(-28px)}}
+.restcard.pulse{animation:rpulse .7s ease-in-out 2}
+.restcard.lvl-amber.pulse{--pulse:var(--night)}
+@keyframes rpulse{50%{box-shadow:0 0 0 7px color-mix(in srgb,var(--pulse,var(--bad)) 28%,transparent)}}
+html[data-motion="reduce"] .hero .bump{display:none}html[data-motion="reduce"] .restcard.pulse{animation:none}
+@media (prefers-reduced-motion:reduce){.hero .bump{display:none}.restcard.pulse{animation:none}}
