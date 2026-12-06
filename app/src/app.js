@@ -151,6 +151,28 @@ import "./scene.js";
     return `${s.start}–${s.end}`;
   }
 
+  // Small motions that show what changed (all skipped when animations are reduced, in Settings or on the phone):
+  // "+£143" floats up from the pay figure after a new shift is saved, and a rest card that turns amber or red
+  // pulses twice, then stays still.
+  const calmNow = () => (window.SBCalm ? window.SBCalm() : matchMedia("(prefers-reduced-motion: reduce)").matches);
+  function payBump() {
+    const amt = state.bump; state.bump = null;
+    if (!amt || calmNow()) return;
+    const hero = $("#gross") && $("#gross").closest(".hero"); if (!hero) return;
+    const b = document.createElement("span"); b.className = "bump num"; b.setAttribute("aria-hidden", "true"); b.textContent = "+" + gbp(amt);
+    hero.appendChild(b); b.addEventListener("animationend", () => b.remove()); setTimeout(() => b.remove(), 1500);
+  }
+  const lastRest = new Map();
+  function restPulse(card, level) {
+    const prev = lastRest.get(card.id); lastRest.set(card.id, level);
+    // the card's class is rewritten on every render: keep a pulse that's still running
+    if (Number(card.dataset.pulseUntil || 0) > Date.now()) { card.classList.add("pulse"); return; }
+    if (prev === undefined || prev === level || level === "ok" || calmNow()) return;
+    card.classList.remove("pulse"); void card.offsetWidth; card.classList.add("pulse");
+    card.dataset.pulseUntil = Date.now() + 1500;
+    setTimeout(() => card.classList.remove("pulse"), 1500);
+  }
+
   function renderRecent(sm) {
     const rows = sm.rows.filter(r => r.s && r.key <= todayStr).slice(-5).reverse();
     $("#recent").innerHTML = rows.length ? rows.map(r => `<button type="button" class="rrow" data-date="${r.key}"><span class="rd"><b>${fmt(r.date, { weekday: "short" })}</b>${fmt(r.date, { day: "numeric", month: "short" })}</span><span class="rt">${r.s.parts ? `${r.s.parts.length} shifts · ${r.s.parts.map(q => q.start && q.end ? esc(timesText(q)) : esc(shiftKind(q))).join(", ")}` : `${esc(shiftKind(r.s))}${r.s.start && r.s.end ? ` · ${esc(timesText(r.s))}` : ""}`}</span><span class="rp">${gbp(r.c ? r.c.total : 0)}</span></button>`).join("")
@@ -161,6 +183,7 @@ import "./scene.js";
   function renderOverview(p, sm) {
     const t = sm.t;
     $("#gross").textContent = gbp(t.gross);
+    payBump();
     const dd = deductions(t.gross, state.money);
     $("#grossNet").innerHTML = `<span>Estimated take-home after tax, NI and pension <b>${gbp(dd.net)}</b></span><span>Unpaid breaks <b>${hrs(t.breaks)} hrs</b>, worth <b>${gbp(t.breaks * state.cfg.hourlyRate)}</b></span>${t.fares ? `<span>Bus fares you paid <b>${gbp(t.fares)}</b></span>` : ""}`;
     const g = t.gross || 1;
@@ -272,7 +295,7 @@ import "./scene.js";
     // The status is about now, not the whole period: three clear days put someone back on green, while the red days stay in the strip below
     const nowKey = todayStr < sm.rows[0].key ? sm.rows[0].key : todayStr > sm.rows[sm.rows.length - 1].key ? sm.rows[sm.rows.length - 1].key : todayStr;
     const rn = restNow(nowKey, state.shifts), level = rn.level, earlier = red.length + amber.length;
-    const card = $("#restCard"); card.className = "card restcard lvl-" + level;
+    const card = $("#restCard"); card.className = "card restcard lvl-" + level; restPulse(card, level);
     const pill = $("#restPill"); pill.className = "rpill " + level;
     pill.textContent = level === "red" ? "⚠ Not resting enough" : level === "amber" ? "Watch your rest" : "✓ Well rested";
     const top = days.reduce((a, d) => (d.x.run > a.x.run ? d : a), days[0]);
@@ -998,6 +1021,7 @@ import "./scene.js";
       const newOnes = s.users.filter(u => !(state.cfg.serviceUsers || []).includes(u));
       if (newOnes.length) { state.cfg.serviceUsers = [...(state.cfg.serviceUsers || []), ...newOnes]; try { await S.main().set({ ...state.cfg }); } catch (e) { } }
       toast(`Shift saved · ${gbp(calc(s).total)}`);
+      if (state.isNew) state.bump = calc(s).total;
       state.editing = null; show("overview");
       syncJotform(s);
     } catch (e2) {
@@ -2087,7 +2111,7 @@ import "./scene.js";
     // a day with nothing logged is a day off, so rest improves until they choose to add a shift.
     const rs = f.days.map(x => ({ x, r: restDay(x.key, state.shifts) })), red = rs.filter(o => o.r.level === "red"), amber = rs.filter(o => o.r.level === "amber");
     const lvl = red.length ? "red" : amber.length ? "amber" : "ok", worst = red[0] || amber[0];
-    $("#fcRestCard").className = "card restcard lvl-" + lvl; $("#fcRestPill").className = "rpill " + lvl;
+    $("#fcRestCard").className = "card restcard lvl-" + lvl; restPulse($("#fcRestCard"), lvl); $("#fcRestPill").className = "rpill " + lvl;
     $("#fcRestPill").textContent = lvl === "red" ? "⚠ Not resting enough" : lvl === "amber" ? "Watch your rest" : "✓ Well rested";
     $("#ovNextPay").textContent = gbp(expected); $("#ovNextPill").className = "rpill " + lvl; $("#ovNextPill").textContent = $("#fcRestPill").textContent;
     const booked = f.days.filter(x => x.existing).length;
