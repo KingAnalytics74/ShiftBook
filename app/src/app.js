@@ -141,9 +141,19 @@ import "./scene.js";
     renderSupport();
   }
 
+  // A shift's times for lists: a day shift with a sleep-in or waking night after it is stored with end = the end of
+  // the whole thing (often 08:00 next day) and dayEnd = the day part's finish. Show "08:00–20:00 + sleep-in", not
+  // "08:00–08:00", which reads like a 24-hour shift.
+  function timesText(s) {
+    if (!s || !s.start || !s.end) return "";
+    if (s.dayEnd && s.wakingNight) return `${s.start}–${s.dayEnd} + waking night${s.wakeStart && s.wakeEnd ? ` ${s.wakeStart}–${s.wakeEnd}` : ""}`;
+    if (s.dayEnd && s.sleepIn) return `${s.start}–${s.dayEnd} + sleep-in`;
+    return `${s.start}–${s.end}`;
+  }
+
   function renderRecent(sm) {
     const rows = sm.rows.filter(r => r.s && r.key <= todayStr).slice(-5).reverse();
-    $("#recent").innerHTML = rows.length ? rows.map(r => `<button type="button" class="rrow" data-date="${r.key}"><span class="rd"><b>${fmt(r.date, { weekday: "short" })}</b>${fmt(r.date, { day: "numeric", month: "short" })}</span><span class="rt">${r.s.parts ? `${r.s.parts.length} shifts · ${r.s.parts.map(q => q.start && q.end ? `${esc(q.start)}–${esc(q.end)}` : esc(shiftKind(q))).join(", ")}` : `${esc(shiftKind(r.s))}${r.s.start && r.s.end ? ` · ${esc(r.s.start)}–${esc(r.s.end)}` : ""}`}</span><span class="rp">${gbp(r.c ? r.c.total : 0)}</span></button>`).join("")
+    $("#recent").innerHTML = rows.length ? rows.map(r => `<button type="button" class="rrow" data-date="${r.key}"><span class="rd"><b>${fmt(r.date, { weekday: "short" })}</b>${fmt(r.date, { day: "numeric", month: "short" })}</span><span class="rt">${r.s.parts ? `${r.s.parts.length} shifts · ${r.s.parts.map(q => q.start && q.end ? esc(timesText(q)) : esc(shiftKind(q))).join(", ")}` : `${esc(shiftKind(r.s))}${r.s.start && r.s.end ? ` · ${esc(timesText(r.s))}` : ""}`}</span><span class="rp">${gbp(r.c ? r.c.total : 0)}</span></button>`).join("")
       : `<p class="hint" style="margin:0">No shifts logged in this pay period yet. Tap <b>Log shift</b> to add one.</p>`;
   }
   $("#recent").addEventListener("click", e => { const b = e.target.closest("button[data-date]"); if (b) { openLog(b.dataset.date); show("log"); } });
@@ -825,7 +835,7 @@ import "./scene.js";
     renderParts();
   }
   // the shifts already on this day, and a button to add another one
-  const partLabel = p => `${esc(p.type || (p.sleepIn ? "Sleep-in" : "Shift"))}${p.start && p.end ? ` <small>${esc(p.start)}–${esc(p.end)}</small>` : ""}${(p.users || []).length ? ` <small>${esc(p.users.join(", "))}</small>` : ""}`;
+  const partLabel = p => `${esc(p.type || (p.sleepIn ? "Sleep-in" : "Shift"))}${p.start && p.end ? ` <small>${esc(timesText(p))}</small>` : ""}${(p.users || []).length ? ` <small>${esc(p.users.join(", "))}</small>` : ""}`;
   function renderParts() {
     const box = $("#fParts"), parts = partsOf(state.logDate);
     if (!parts.length || state.logKind === "holiday") { box.hidden = true; return; }
@@ -2036,7 +2046,10 @@ import "./scene.js";
     }
     const likely = f.days.filter(x => x.existing || x.p >= 0.5);
     const expected = f.days.reduce((a, x) => a + (x.existing ? x.pay : x.p * x.pay), 0), ifLikely = likely.reduce((a, x) => a + x.pay, 0);
-    const cur = summarise(periodFor(new Date(), 0)).t, keep = cur.gross ? deductions(cur.gross, state.money).net / cur.gross : 0.8;
+    // Take-home share: tax and NI are worked out on a whole month's pay, so scale this week up to a month
+    // (× 52 ÷ 12) and use that month's share. Using the pay period so far gave 100% early in the month, when
+    // little had been earned yet and the tax-free allowance covered it all.
+    const month = ifLikely * 52 / 12, keep = month > 0 ? deductions(month, state.money).net / month : 0.8;
     $("#fcRange").textContent = `Forecast pay · ${f0(f.days[0].d)} – ${f0(f.days[6].d)}`;
     $("#fcPay").textContent = gbp(expected);
     $("#fcLegend").innerHTML = `<span>Expected pay, weighted by how likely each shift is</span><span>If every likely shift happens <b>${gbp(ifLikely)}</b></span><span>About <b>${gbp(ifLikely * keep)}</b> take-home</span>`;
@@ -2045,7 +2058,7 @@ import "./scene.js";
       const s = x.existing || x.guess, pct = Math.round(x.p * 100);
       const st = x.existing ? ["onrota", "On your rota"] : x.p >= 0.5 ? ["likely", `Likely · ${pct}%`] : x.p >= 0.3 ? ["maybe", `Possible · ${pct}%`] : ["off", `Likely day off · ${100 - pct}%`];
       const shown = !!x.existing || (!!x.guess && x.p >= 0.3);
-      const det = shown && s ? `${esc(shiftKind(s))}${s.start && s.end ? ` ${esc(s.start)}–${esc(s.end)}` : ""}${hasDayHrs(s) ? ` · ${hrs(Number(s.dayHours))} hrs, ${hrs(Number(s.breakHrs) || 0)} break` : ""}${(s.users || []).length ? ` · ${esc(s.users.join(", "))}` : ""}` : "Rest day expected";
+      const det = shown && s ? `${esc(shiftKind(s))}${s.start && s.end ? ` ${esc(timesText(s))}` : ""}${hasDayHrs(s) ? ` · ${hrs(Number(s.dayHours))} hrs, ${hrs(Number(s.breakHrs) || 0)} break` : ""}${(s.users || []).length ? ` · ${esc(s.users.join(", "))}` : ""}` : "Rest day expected";
       const btn = !x.existing && x.guess && x.p >= 0.3 ? `<button type="button" class="btn secondary fcadd" data-fc="${x.key}">Add to rota</button>` : "";
       return `<div class="fcday ${st[0]}"><div class="fcdate"><b>${fmt(x.d, { weekday: "short" })}</b><span>${fmt(x.d, { day: "numeric", month: "short" })}</span></div><div class="fcbody"><span class="fcpill ${st[0]}">${st[1]}</span><div class="fcdet">${det}</div><div class="fcbar" aria-hidden="true"><i style="width:${x.existing ? 100 : pct}%"></i></div></div><div class="fcpay num">${shown ? gbp(x.pay) : "–"}${btn}</div></div>`;
     }).join("");
