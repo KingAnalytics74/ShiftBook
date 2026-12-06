@@ -1632,8 +1632,8 @@ tr.more td:first-child{color:var(--muted)}
 
 /* ================= You page links ================= */
 .pflinks{padding-top:6px;padding-bottom:6px}
-.pflinks .aboutlist button>span{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:8px 0}
-.pflinks small{font-weight:500;font-size:13px;color:var(--muted)}
+.pflinks .aboutlist button>span,.setsec .aboutlist button>span{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:8px 0}
+.pflinks small,.setsec .aboutlist small{font-weight:500;font-size:13px;color:var(--muted)}
 .hlback{margin:0 0 10px;width:auto!important;display:inline-flex}
 
 /* ================= community: coming soon ================= */
