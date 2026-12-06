@@ -170,30 +170,46 @@ import "./scene.js";
     const kp = [["Shifts", t.shifts, `${daysIn(p).length - t.shifts} days off`], ["Net hours", hrs(t.net), `${hrs(t.breaks)} hrs breaks`], ["Sleep-ins", t.sleepIns, gbp(t.sleep)], ["Effective £/hr", gbp(eff), `base ${gbp(state.cfg.hourlyRate)}`]];
     $("#kpis").innerHTML = kp.map(([l, v, s]) => `<div class="kpi"><div class="eyebrow">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join("");
 
-    // weekly chart
-    const W = chartW("#weekly", 300, 520), H = 200, padL = 8, padB = 34, padT = 22, n = sm.weeks.length;
-    const max = Math.max(1, ...sm.weeks.map(w => w.hourly + w.sleep));
+    // weekly chart: Monday to Sunday weeks, so each bar is what you've made by that Sunday. Holiday pay counts
+    // too (approved holiday only, at the same estimate the timesheet uses); a rolled-up holiday has none to add.
+    const wkHolD = holidayDays();
+    const wkEst = (() => { try { const s2 = holSummary(); return n => s2.mode === "rolledup" || !s2.pay.weeks ? 0 : payEstimate(n, s2.pay, state.cfg.hourlyRate).likely; } catch (e) { return () => 0; } })();
+    const wks = [];
+    sm.rows.forEach(r => {
+      const sun = addDays(r.date, (7 - r.date.getDay()) % 7), key = ymd(sun);
+      let w = wks[wks.length - 1];
+      if (!w || w.key !== key) { w = { key, from: r.date, to: r.date, hourly: 0, sleep: 0, hol: 0 }; wks.push(w); }
+      w.to = r.date; // the Sunday, or the pay period's last day when it ends mid-week
+      if (r.c) { w.hourly += r.c.hourly; w.sleep += r.c.sleep; }
+      const hd = wkHolD.get(r.key);
+      if (hd && hd.status === "approved" && hd.hours && !r.s) w.hol += wkEst(hd.hours) || 0;
+    });
+    const wTot = w => w.hourly + w.sleep + w.hol;
+    sm.wks = wks;
+    const W = chartW("#weekly", 300, 520), H = 200, padL = 8, padB = 34, padT = 22, n = wks.length;
+    const max = Math.max(1, ...wks.map(wTot));
     const nice = Math.ceil(max / 200) * 200;
     const bw = (W - padL * 2) / n, inner = Math.min(56, bw * 0.6);
     const y = v => H - padB - (v / nice) * (H - padB - padT);
-    let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Weekly earnings chart">`;
+    let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Weekly earnings, Monday to Sunday: ${wks.map(w => `week to ${fmt(w.to, { weekday: "long", day: "numeric", month: "short" })} ${gbp(wTot(w))}`).join(", ")}">`;
     [0, 0.5, 1].forEach(f => { const yy = y(nice * f); svg += `<line x1="${padL}" x2="${W - padL}" y1="${yy}" y2="${yy}" stroke="var(--line)" stroke-width="1"/>`; });
-    sm.weeks.forEach((w, i) => {
-      const x = padL + i * bw + (bw - inner) / 2, tot = w.hourly + w.sleep;
-      const yh = y(w.hourly), ys = y(tot);
+    wks.forEach((w, i) => {
+      const x = padL + i * bw + (bw - inner) / 2, tot = wTot(w);
+      const yh = y(w.hourly), ys = y(w.hourly + w.sleep), yt = y(tot);
       svg += `<rect class="bar" style="--d:${i * 60}ms" x="${x}" y="${yh}" width="${inner}" height="${H - padB - yh}" fill="var(--day)" rx="3"/>`;
       if (w.sleep) svg += `<rect class="bar" style="--d:${i * 60 + 160}ms" x="${x}" y="${ys}" width="${inner}" height="${yh - ys}" fill="var(--night)" rx="3"/>`;
-      svg += `<text class="tot" x="${x + inner / 2}" y="${ys - 6}" text-anchor="middle">${tot ? "£" + Math.round(tot) : ""}</text>`;
-      svg += `<text x="${x + inner / 2}" y="${H - padB + 15}" text-anchor="middle">Wk ${i + 1}</text>`;
-      svg += `<text x="${x + inner / 2}" y="${H - padB + 28}" text-anchor="middle">${fmt(w.from, { day: "numeric", month: "short" })}</text>`;
+      if (w.hol) svg += `<rect class="bar" style="--d:${i * 60 + 240}ms" x="${x}" y="${yt}" width="${inner}" height="${ys - yt}" fill="var(--good)" rx="3"/>`;
+      svg += `<text class="tot" x="${x + inner / 2}" y="${yt - 6}" text-anchor="middle">${tot ? "£" + Math.round(tot) : ""}</text>`;
+      svg += `<text x="${x + inner / 2}" y="${H - padB + 15}" text-anchor="middle">to ${fmt(w.to, { weekday: "short" })}</text>`;
+      svg += `<text x="${x + inner / 2}" y="${H - padB + 28}" text-anchor="middle">${fmt(w.to, { day: "numeric", month: "short" })}</text>`;
     });
     $("#weekly").innerHTML = svg + "</svg>"; motion($("#weekly"));
 
     // insights
     const ins = [];
     if (t.shifts) {
-      const best = sm.weeks.reduce((a, w, i) => (w.hourly + w.sleep > a.v ? { v: w.hourly + w.sleep, i } : a), { v: -1, i: 0 });
-      ins.push(`Week ${best.i + 1} (${fmt(sm.weeks[best.i].from, { day: "numeric", month: "short" })}) is your biggest week at <b class="num">${gbp(best.v)}</b>.`);
+      const best = sm.wks.reduce((a, w, i) => (w.hourly + w.sleep + w.hol > a.v ? { v: w.hourly + w.sleep + w.hol, i } : a), { v: -1, i: 0 });
+      ins.push(`The week to ${fmt(sm.wks[best.i].to, { weekday: "long", day: "numeric", month: "short" })} is your biggest week at <b class="num">${gbp(best.v)}</b>.`);
       ins.push(`Sleep-ins make up <b class="num">${Math.round((t.sleep / (t.gross || 1)) * 100)}%</b> of pay and lift your effective rate from ${gbp(state.cfg.hourlyRate)} to <b class="num">${gbp(eff)}</b> an hour.`);
       const top = [...sm.users.entries()].sort((a, b) => b[1].shifts - a[1].shifts)[0];
       if (top) ins.push(`${esc(top[0])} is on <b class="num">${Math.round((top[1].shifts / t.shifts) * 100)}%</b> of your shifts (${top[1].shifts} of ${t.shifts}).`);
