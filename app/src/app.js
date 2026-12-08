@@ -137,7 +137,7 @@ import "./scene.js";
     $("#pfAll").textContent = n ? `Since ${fmt(new Date(first + "T12:00:00"), { day: "numeric", month: "short", year: "numeric" })}: ${n} shift${n === 1 ? "" : "s"}, ${hrs(h)} paid hours, ${gbp(g)} before tax.` : "Once you log shifts, your totals since you started show here.";
     // Holiday lives here and on Home now, not in the tab bar
     let hol = ""; try { const hs = holSummary(); hol = `${hrsTxt(hs.left)} left`; } catch (e) { }
-    $("#pfHol").textContent = hol; $("#sideHol").textContent = hol;
+    $("#pfHol").textContent = hol;
     renderSupport();
   }
 
@@ -1325,7 +1325,7 @@ import "./scene.js";
   document.querySelectorAll("[data-contact]").forEach(b => { b.onclick = () => { show("community"); cmOpen({ kind: "team" }); }; });
 
   // ---- Settings: sections, the menu that jumps between them, and the one that's in view ----
-  const SETSECS = ["account", "security", "work", "look", "device", "help", "data", "legal"];
+  const SETSECS = ["account", "security", "work", "holiday", "look", "device", "help", "data", "legal"];
   function setSecCurrent(k) { document.querySelectorAll("#setNav [data-sec]").forEach(b => b.setAttribute("aria-current", String(b.dataset.sec === k))); }
   function openSettings(sec, focus) {
     if (state.view !== "settings") show("settings");
@@ -2672,7 +2672,7 @@ import "./scene.js";
     const f = $("#hlYearField"); f.scrollIntoView({ behavior: "smooth", block: "center" }); flash(f);
     setTimeout(() => $("#hlStartDay").focus({ preventScroll: true }), 400);
   });
-  $("#hlRateEdit").addEventListener("click", () => { show("settings"); setTimeout(() => { const r = $("#uRate"); if (r) { r.scrollIntoView({ block: "center" }); r.focus({ preventScroll: true }); } }, 200); });
+  $("#hlRateEdit").addEventListener("click", () => openSettings("work", "#uRate"));
   // a holiday day = the user's setting, or their usual paid hours per shift over the last 12 weeks, or 8
   function holDayHours() {
     const h = state.cfg.holiday || {};
@@ -2734,7 +2734,8 @@ import "./scene.js";
     const bh = bankHolidaysIn(y, hol.nation);
     $("#hlBank").textContent = `There are ${bh.length} bank holidays in your leave year.`;
     $("#hlRate").textContent = `${gbp(state.cfg.hourlyRate)} an hour`;
-    if (!state.hlFilled) fillHolidaySettings();
+    if (!state.hlFilled && $("#hlDirty").hidden) fillHolidaySettings(); // never over holiday changes that aren't saved yet
+    hlSetSummary();
     $("#hlPerDay").placeholder = `${hrs(per)} (your usual shift)`;
   }
 
@@ -2756,7 +2757,7 @@ import "./scene.js";
   $("#hlNotice").addEventListener("click", async e => {
     const b = e.target.closest("[data-hlnote]"); if (!b) return;
     const a = b.dataset.hlnote;
-    if (a === "settings") { const f = $("#hlSet"); f.scrollIntoView({ behavior: "smooth", block: "start" }); flash(f.closest(".card")); }
+    if (a === "settings") openSettings("holiday");
     else if (a.startsWith("approve:")) hlSetStatus(a.slice(8), "approved");
   });
 
@@ -2853,8 +2854,21 @@ import "./scene.js";
 
   // ---- settings ----
   const MODE_HINT = { zero: "irregular", bank: "irregular", agency: "irregular", seasonal: "partyear" };
+  // the Holiday page's link to these settings, in Settings → Holiday, says what's set now
+  function hlSetSummary() {
+    const el = $("#hlSetSum"); if (!el) return;
+    if (!state.cfg.holiday) { el.textContent = "Not set up yet. Tell Shiftbuck how you build up holiday so the numbers match your contract."; return; }
+    const h = holCfg(), mode = $(`#hlMode [data-mode="${h.mode}"] b`);
+    el.textContent = `${mode ? mode.textContent : "Holiday"}. Leave year starts ${h.startDay || 1} ${MONTHS[(h.startMonth || 1) - 1]}.`;
+  }
+  $("#hlSetGo").addEventListener("click", () => openSettings("holiday"));
+  // "You have changes that aren't saved yet" under Save holiday settings
+  const hlDirty = on => { $("#hlDirty").hidden = !on; };
+  $("#hlSet").addEventListener("input", () => hlDirty(true));
+  $("#hlSet").addEventListener("change", e => { if (e.isTrusted) hlDirty(true); });
+  $("#hlSet").addEventListener("click", e => { if (e.target.closest("#hlMode [data-mode], #hlQuick button")) hlDirty(true); });
   function fillHolidaySettings() {
-    const h = holCfg(); state.hlFilled = true; state.hlMode = h.mode;
+    const h = holCfg(); state.hlFilled = true; state.hlMode = h.mode; hlDirty(false);
     $("#hlEmployer").value = h.employer || ""; $("#hlContractType").value = h.contractType || "";
     $("#hlStartedJob").value = h.startedJob || ""; $("#hlLeaving").value = h.leaving || ""; $("#hlNation").value = h.nation;
     $("#hlStart").value = String(h.startMonth); $("#hlStartDay").value = String(h.startDay || 1); hlStartUI();
@@ -2906,7 +2920,7 @@ import "./scene.js";
     const changed = [...new Set(Object.keys(SET_LABELS).filter(k => JSON.stringify(prev[k] ?? null) !== JSON.stringify(next[k] ?? null) && !(k === "startedJob" && prev.joined === next.startedJob)).map(k => SET_LABELS[k]))];
     if (state.cfg.holiday && changed.length) next.changes = [...(prev.changes || []), { at: new Date().toISOString(), text: `You changed ${changed.join(", ")}` }].slice(-40);
     else if (!state.cfg.holiday) next.changes = [{ at: new Date().toISOString(), text: "Holiday set up" }];
-    try { await S.main().set({ ...state.cfg, holiday: next }); toast("Holiday settings saved"); state.hlFilled = false; } catch (e2) { toast("Holiday settings didn't save"); }
+    try { await S.main().set({ ...state.cfg, holiday: next }); toast("Holiday settings saved"); hlDirty(false); state.hlFilled = false; render(); } catch (e2) { toast("Holiday settings didn't save"); }
   });
 
   // ---- booking: the hours come from your rota, before you save ----
