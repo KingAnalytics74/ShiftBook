@@ -361,14 +361,17 @@ import "./scene.js";
     const rn = restNow(nowKey, state.shifts), level = rn.level, earlier = red.length + amber.length;
     const card = $("#restCard"); card.className = "card restcard lvl-" + level; restPulse(card, level);
     const pill = $("#restPill"); pill.className = "rpill " + level;
-    pill.textContent = level === "red" ? "⚠ Not resting enough" : level === "amber" ? "Watch your rest" : "✓ Well rested";
+    // a red caused by the day + sleep-in + day pattern gets its own label: "Not resting enough" read as a mistake
+    // to people who were asleep during the sleep-in
+    const longStretch = rn.worst && (rn.worst.reasons || []).some(t => /sleep-in, then another day shift/.test(t));
+    pill.textContent = level === "red" ? (longStretch ? "⚠ Long stretch on duty" : "⚠ Not resting enough") : level === "amber" ? "Watch your rest" : "✓ Well rested";
     const top = days.reduce((a, d) => (d.x.run > a.x.run ? d : a), days[0]);
     const nowX = restDay(nowKey), f = d => fmt(d, { day: "numeric", month: "short" });
     let head = "";
     if (level === "ok" && !earlier) head = "You're getting regular days off and breaks between shifts this period.";
     else if (level === "ok") head = `You're back on track: your last ${BACK_ON_TRACK_DAYS} days have been well rested. Earlier this period, <b>${red.length}</b> day${red.length === 1 ? "" : "s"} were in red and <b>${amber.length}</b> to watch. They stay in the strip below.`;
     else if (nowX.run >= REST.amberRun) head = `You've worked <b>${nowX.run} days in a row</b> up to ${f(parse(nowKey))} with no full day off.`;
-    else head = `${rn.worst.reasons[0].replace(/^./, c => c.toUpperCase())} on ${f(parse(rn.worst.key))}.`;
+    else head = `On ${f(parse(rn.worst.key))}: ${rn.worst.reasons[0]}.${longStretch ? " Try to get a full day off after it." : ""}`;
     if (level !== "ok") head += ` Rest well for ${BACK_ON_TRACK_DAYS} days and this goes back to green. <b>${red.length}</b> day${red.length === 1 ? "" : "s"} in red and <b>${amber.length}</b> to watch this period.`;
     $("#restHead").innerHTML = head;
     $("#restStrip").innerHTML = days.map(d => {
@@ -888,7 +891,8 @@ import "./scene.js";
     const worst = x.level === "red" || nx.level === "red" ? "red" : x.level === "amber" || nx.level === "amber" ? "amber" : "";
     if (!worst) { w.hidden = true; return; }
     w.className = "banner " + worst; w.hidden = false;
-    w.textContent = (worst === "red" ? "Not resting enough: " : "Watch your rest: ") + ((x.level === worst ? x.reasons[0] : nx.reasons[0]) || x.reasons[0] || nx.reasons[0]) + ".";
+    const why = (x.level === worst ? x.reasons[0] : nx.reasons[0]) || x.reasons[0] || nx.reasons[0];
+    w.textContent = (worst === "red" ? (/sleep-in, then another day shift/.test(why) ? "Long stretch on duty: " : "Not resting enough: ") : "Watch your rest: ") + why + ".";
   }
 
   // slot: which shift on the day to open (0 = the first); one past the last opens a new shift on that day
