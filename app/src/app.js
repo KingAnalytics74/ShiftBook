@@ -655,12 +655,19 @@ import "./scene.js";
       requestAnimationFrame(step);
     });
   }
+  // Analytics (app/src/analytics.js): only the kind of action, never amounts, dates, names or notes, and nothing
+  // at all unless the person accepted cookies.
+  const track = {
+    event: (n, p) => { try { window.sbTrack && window.sbTrack(n, p); } catch (e) {} },
+    screen: v => { try { window.sbScreen && window.sbScreen(v); } catch (e) {} }
+  };
   function show(view, pane) {
     if (state.needsSetup) return;
     if (LEGACY[view]) [view, pane] = LEGACY[view];
     if (view === "stats" && pane === "holiday") view = "holiday"; // Holiday used to be a Stats pane
     if (!VIEWS.includes(view)) view = "overview";
     state.view = view;
+    track.screen(view + (pane ? "/" + pane : ""));
     document.body.dataset.view = view; if (typeof cmFabSync === "function") cmFabSync();
     VIEWS.forEach(v => { $("#view-" + v).hidden = v !== view; });
     if (view === "stats") setPane(pane || state.pane);
@@ -1037,6 +1044,7 @@ import "./scene.js";
       await S.holidays().doc(id).set(doc);
       const drop = !$("#fHolRemoveRow").hidden && $("#fHolRemove").checked ? r.days.filter(d => d.source === "shift").map(d => d.date) : [];
       for (const k of drop) { try { await S.shifts().doc(k).delete(); } catch (e3) { } }
+      track.event("book_holiday", { status: doc.status === "pending" ? "pending" : "approved" });
       toast(`Holiday saved · ${hrsTxt(doc.hours)}${doc.status === "pending" ? " · waiting for approval" : ""}${drop.length ? ` · ${drop.length} shift${drop.length === 1 ? "" : "s"} taken out of your log` : ""}`);
       const label = $("#saveBtn").textContent;
       if (!state.holEditing) { landSet(f, 0); await saveTick($("#saveBtn")); }
@@ -1094,6 +1102,7 @@ import "./scene.js";
       const newOnes = s.users.filter(u => !(state.cfg.serviceUsers || []).includes(u));
       if (newOnes.length) { state.cfg.serviceUsers = [...(state.cfg.serviceUsers || []), ...newOnes]; try { await S.main().set({ ...state.cfg }); } catch (e) { } }
       toast(`Shift saved · ${gbp(calc(s).total)}`);
+      track.event("log_shift", { after: s.wakingNight ? "waking_night" : s.sleepIn && s.dayEnd ? "sleep_in" : s.sleepIn ? "sleep_in_only" : "none", new_shift: !!state.isNew, extra_shift_that_day: !!(state.isNew && state.slot > 0) });
       const label = $("#saveBtn").textContent;
       if (state.isNew) { landSet(s.date, calc(s).total, before); await saveTick($("#saveBtn")); }
       state.editing = null; show("overview"); saveTickReset($("#saveBtn"), label);
@@ -1144,6 +1153,7 @@ import "./scene.js";
     return { text: lines.join("\n"), name: `Timesheet_${(name || "worker").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "")}_${ymd(p.start)}_to_${ymd(p.end)}.csv` };
   }
   $("#csvBtn").onclick = async () => {
+    track.event("export_timesheet");
     if (!state.downloads) { toast("Downloads aren't available in this view"); return; }
     const f = csv();
     try { await state.downloads.save({ filename: f.name, data: f.text }); } catch (e) { if (e?.code !== "cancelled") toast("The file wasn't saved"); }
@@ -1686,7 +1696,7 @@ import "./scene.js";
     if ([d.hours, d.gross, d.tax, d.ni, d.net].some(v => v == null || isNaN(v))) { $("#payErr").textContent = "Fill in hours, gross pay, income tax, National Insurance and net pay as they appear on the payslip."; $("#payErr").hidden = false; return; }
     if ([d.sleepIns, d.wakingNights].some(v => v != null && (isNaN(v) || v < 0 || v > 62 || !Number.isInteger(v)))) { $("#payErr").textContent = "Enter sleep-ins and waking nights as whole numbers, or leave them blank."; $("#payErr").hidden = false; return; }
     if (!state.db) { $("#payErr").textContent = "Payslips can't be saved in this view."; $("#payErr").hidden = false; return; }
-    try { const key = state.payEditing; await payCol().doc(key).set(d); state.payEditing = null; toast("Payslip saved"); render(); setTimeout(() => supportPrompt("slip", key), 1400); }
+    try { const key = state.payEditing; await payCol().doc(key).set(d); state.payEditing = null; toast("Payslip saved"); render(); { const ck = slipCheck(key); track.event("check_payslip", { result: !ck ? "no_shifts" : Math.abs(ck.more) < 1 ? "match" : ck.more > 0 ? "paid_less" : "paid_more" }); } setTimeout(() => supportPrompt("slip", key), 1400); }
     catch (e2) { $("#payErr").textContent = "The payslip didn't save. Try again."; $("#payErr").hidden = false; }
   });
 
@@ -1850,7 +1860,7 @@ import "./scene.js";
   async function savePlanNow() {
     if (!state.planDraft || !state.db) return;
     const clean = state.planDraft.map(x => ({ id: x.id, name: String(x.name || "Spending box").trim() || "Spending box", mode: x.mode === "fixed" ? "fixed" : "pct", value: Number(x.value) || 0, kind: x.kind || "need" }));
-    try { await S.money().set({ ...state.money, pots: clean }); state.money = { ...state.money, pots: clean }; state.planDraft = null; state.builtKey = ""; }
+    try { await S.money().set({ ...state.money, pots: clean }); state.money = { ...state.money, pots: clean }; state.planDraft = null; state.builtKey = ""; track.event("set_budget", { pots: clean.length }); }
     catch (e) { toast("Your plan didn't save. Try again."); }
   }
   $("#planRows").addEventListener("input", e => {
@@ -2141,6 +2151,7 @@ import "./scene.js";
       }
       await S.main().set({ name, role: obVal("uRole") || (obWork() === "care" ? "Support Worker" : "Shift worker"), hourlyRate: rate, sleepInRate: sleep, periodStartDay: day, serviceUsers: users, workType: obWork(), workDescription: obVal("obWorkText"), shiftTypes: types });
       state.view = obType === "none" ? "log" : "overview";
+      track.event("sign_up", { method: "shiftbuck", first_shift: obType !== "none" });
       toast(obType === "none" ? `Welcome, ${name}. Log your first shift when you're ready` : `Welcome, ${name}. Your first shift pays ${gbp(pay)}`);
     } catch (e2) {
       $("#setupErr").textContent = e2?.code === "invalid_argument" ? "Shiftbuck couldn't save. Sign out and back in, then try again." : "That didn't save. Check your connection and try again.";
