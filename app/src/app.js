@@ -24,6 +24,7 @@ import { calc as calcCore, summarise as summariseCore, dayParts, dayView, byStar
 import { REST, hasDayHrs, worked, isNight, restDay as restDayCore, restNow, BACK_ON_TRACK_DAYS, overlapOf, spanOf } from "./core/restCheck.js";
 import { parseTaxCode, deductions } from "./core/tax.js";
 import { forecast as forecastCore, shiftKind } from "./core/forecast.js";
+import { HORIZON, addKey, repeatDates, fillRepeats, withoutRepeat, toCheck, describeDays } from "./core/repeat.js";
 import { holidaySummary, rolledUp, bankHolidaysIn, leaveYear, isAnnual, normalWeek, payEstimate, rotaHours, statusOf, kindOf } from "./core/holiday.js";
 import { resolveArea } from "./core/areas.js";
 import { FIXED_SHIFTS, checkShiftName, paidFor, workKind } from "./core/shiftNames.js";
@@ -103,6 +104,10 @@ import "./scene.js";
 
   const state = { cfg: { ...DEFAULTS }, shifts: new Map(), raw: new Map(), slot: 0, loaded: false, offset: 0, view: "overview", db: null, mcp: null, downloads: null, canWrite: true, editing: null, form: { users: new Set(), sleep: false, type: null } };
 
+  // Repeating shifts: the saved patterns, and the Repeat choice in the log form (edit = the pattern being changed)
+  state.rota = { patterns: [] }; state.checkOff = new Set();
+  const rp = { every: 0, days: new Set(), touched: false, edit: null };
+
   // ---------- periods & pay (logic lives in ./core/) ----------
   const periodFor = (d, k = 0) => periodForCore(d, k, state.cfg.periodStartDay);
   const curPeriod = () => periodFor(new Date(), state.offset);
@@ -121,7 +126,7 @@ import "./scene.js";
     const sm = summarise(p);
     $("#who").textContent = [state.cfg.name, state.cfg.role].filter(Boolean).join(" · ") || "Support Worker";
     $("#periodLabel").innerHTML = `${fmt(p.start, { day: "numeric", month: "short" })} – ${fmt(p.end, { day: "numeric", month: "short", year: "numeric" })}<small>${state.offset === 0 ? "Current pay period" : state.offset < 0 ? Math.abs(state.offset) + " period" + (state.offset < -1 ? "s" : "") + " ago" : "Upcoming"}</small>`;
-    renderOverview(p, sm); renderSheet(p, sm); renderMoney(p, sm); renderForecast(); renderRecent(sm); renderProfile(); renderHello(sm); renderHoliday();
+    renderOverview(p, sm); renderSheet(p, sm); renderMoney(p, sm); renderForecast(); renderRecent(sm); renderProfile(); renderHello(sm); renderHoliday(); renderCheck(); renderRepeats();
     animNext = false; landTry(); landWatch();
   }
 
@@ -657,6 +662,7 @@ import "./scene.js";
     if (LEGACY[view]) [view, pane] = LEGACY[view];
     if (view === "stats" && pane === "holiday") view = "holiday"; // Holiday used to be a Stats pane
     if (!VIEWS.includes(view)) view = "overview";
+    if (view !== "log" && rp.edit) { state.editing = null; repeatReset(todayStr); }
     state.view = view;
     document.body.dataset.view = view; if (typeof cmFabSync === "function") cmFabSync();
     VIEWS.forEach(v => { $("#view-" + v).hidden = v !== view; });
@@ -843,7 +849,8 @@ import "./scene.js";
     // a new shift keeps what's been filled in when its date changes, and is added alongside any shift already on
     // that day; a holiday day opens the holiday; an existing shift moved to another day opens that day's shifts
     const isNew = state.isNew;
-    if (isNew && !holidayOn(v)) { state.editing = v; state.logDate = v; state.slot = partsOf(v).length; state.logNotes = $("#fNotes").value; shiftLabels(); preview(); return; }
+    if (!rp.touched) rp.days = new Set([parse(v).getDay()]);
+    if (isNew && (rp.edit || !holidayOn(v))) { state.editing = v; state.logDate = v; state.slot = partsOf(v).length; state.logNotes = $("#fNotes").value; shiftLabels(); preview(); return; }
     openLog(v, isNew ? "new" : 0);
   });
 
@@ -872,6 +879,7 @@ import "./scene.js";
     $("#fFareNote").hidden = !(fare > 0 && pay > 0);
     if (fare > 0 && pay > 0) $("#fFareNote").textContent = `After your ${gbp(fare)} bus fare, this shift leaves you ${gbp(pay - fare)} before tax.`;
     const w = $("#restWarn");
+    if (rp.every) return repeatPreview(f);
     if (!f.date || !worked(f)) { w.hidden = true; return; }
     const clash = sameDayClash(f);
     if (clash) { w.className = "banner bad"; w.hidden = false; w.textContent = `These times overlap your ${clash.type || "other shift"} on this day (${clash.start}–${clash.end}). Change the times, or open that shift above to edit it.`; return; }
@@ -894,13 +902,15 @@ import "./scene.js";
   // slot: which shift on the day to open (0 = the first); one past the last opens a new shift on that day
   // slot "new" = a fresh shift added alongside any already on that day (Log shift button, picking a new date);
   // a number = that shift, for editing (tapping a day in the calendar, recent shifts or the timesheet)
-  function openLog(date, slot = 0) {
+  // preset: fill the form from this shift instead (changing a repeating shift)
+  function openLog(date, slot = 0, preset = null) {
     const parts = partsOf(date);
     state.slot = slot === "new" ? parts.length : Math.max(0, Math.min(Number(slot) || 0, parts.length));
     // a new shift stays new even if the day's shifts arrive or change while the form is open, so saving it never
     // overwrites a shift already on that day
     state.isNew = state.slot >= parts.length;
-    const s = parts[state.slot];
+    const s = preset || parts[state.slot];
+    repeatReset(date);
     state.editing = date;
     $("#fDate").value = date;
     state.form.users = new Set(s?.users || []);
@@ -943,6 +953,7 @@ import "./scene.js";
     $("#delBtn").hidden = !s; $("#delConfirm").hidden = true; $("#formError").hidden = true;
     $("#saveBtn").textContent = s ? "Save changes" : n ? "Add this shift" : "Save shift";
     renderParts();
+    repeatUI();
   }
   // the shifts already on this day, and a button to add another one
   const partLabel = p => `${esc(p.type || (p.sleepIn ? "Sleep-in" : "Shift"))}${p.start && p.end ? ` <small>${esc(timesText(p))}</small>` : ""}${(p.users || []).length ? ` <small>${esc(p.users.join(", "))}</small>` : ""}`;
@@ -1079,6 +1090,8 @@ import "./scene.js";
     e.preventDefault();
     if (state.logKind === "holiday") return saveLogHoliday();
     const s = formShift(); const err = validate(s);
+    if (rp.every) return saveRepeat(s, err);
+    const was = state.isNew ? null : partsOf(s.date)[state.slot];
     const clash = !err && sameDayClash(s);
     if (err || clash) { $("#formError").textContent = err || `These times overlap your ${clash.type || "other shift"} on this day (${clash.start}–${clash.end}). Change the times, or open that shift to edit it.`; $("#formError").hidden = false; return; }
     $("#formError").hidden = true;
@@ -1087,6 +1100,7 @@ import "./scene.js";
     const before = state.lastGross;
     try {
       await S.shifts().doc(s.date).set(buildDay(withSlot(s)));
+      if (was && was.pattern) await addSkips([{ id: was.pattern, date: was.date }]).catch(() => { });
       const newOnes = s.users.filter(u => !(state.cfg.serviceUsers || []).includes(u));
       if (newOnes.length) { state.cfg.serviceUsers = [...(state.cfg.serviceUsers || []), ...newOnes]; try { await S.main().set({ ...state.cfg }); } catch (e) { } }
       toast(`Shift saved · ${gbp(calc(s).total)}`);
@@ -1112,13 +1126,210 @@ import "./scene.js";
       return;
     }
     try {
-      const ps = partsOf(state.editing);
+      const ps = partsOf(state.editing), gone = ps[state.slot];
       if (ps.length > 1) { ps.splice(state.slot, 1); await S.shifts().doc(state.editing).set(buildDay(ps)); }
       else await S.shifts().doc(state.editing).delete();
+      if (gone && gone.pattern) await addSkips([{ id: gone.pattern, date: gone.date }]).catch(() => { });
       toast("Shift deleted"); state.editing = null; show("overview");
     }
     catch (e) { $("#formError").textContent = "The shift wasn't deleted. Try again."; $("#formError").hidden = false; }
   };
+
+  // ---------- repeating shifts (logic in core/repeat.js) ----------
+  const patList = () => state.rota.patterns || [];
+  const patById = id => patList().find(p => p.id === id);
+  const saveRota = patterns => { state.rota = { ...state.rota, patterns }; return S.rota().set(state.rota); };
+  const writeDays = days => Promise.all([...days].map(([date, ps]) => ps.length ? S.shifts().doc(date).set(buildDay(ps)) : S.shifts().doc(date).delete()));
+  const onHoliday = d => !!holidayOn(d);
+  const shiftOnly = ({ date, pattern, checked, jotformId, ...t }) => t;
+  const dayName = k => fmt(parse(k), { weekday: "short", day: "numeric", month: "short" });
+  const shiftTimes = t => t.start && t.end ? timesText(t) : t.sleepIn ? "Sleep-in" : `${hrs(t.dayHours)} hrs`;
+  // a renamed or removed workplace changes in the repeats too, so new weeks don't bring the old name back
+  async function repeatUsers(change) {
+    const next = patList().map(p => ({ ...p, shift: { ...p.shift, users: change(p.shift.users || []) } }));
+    if (JSON.stringify(next) !== JSON.stringify(patList())) await saveRota(next);
+  }
+  // dates a pattern shouldn't fill again: the person changed or removed that day
+  function addSkips(list) {
+    const next = patList().map(p => { const d = list.filter(x => x.id === p.id).map(x => x.date); return d.length ? { ...p, skip: [...new Set([...(p.skip || []), ...d])].sort().slice(-200) } : p; });
+    return saveRota(next);
+  }
+  function repeatReset(date) {
+    rp.every = 0; rp.edit = null; rp.touched = false; rp.days = new Set([parse(date).getDay()]);
+    $("#fRepUntil").value = ""; $("#logForm").classList.remove("repedit");
+  }
+  function repeatUI() {
+    const was = state.isNew ? null : partsOf(state.logDate)[state.slot], own = !!(was && was.pattern && patById(was.pattern));
+    if (own) rp.every = 0;
+    $("#fRepField").hidden = own; $("#fRepNote").hidden = !own;
+    $("#fRepeat").querySelectorAll("[data-every]").forEach(b => { b.setAttribute("aria-pressed", String(Number(b.dataset.every) === rp.every)); b.hidden = !!rp.edit && b.dataset.every === "0"; });
+    $("#fRepMore").hidden = !rp.every;
+    $("#fRepDays").querySelectorAll("[data-dow]").forEach(b => b.setAttribute("aria-pressed", String(rp.days.has(Number(b.dataset.dow)))));
+    $("#fRepClear").hidden = !$("#fRepUntil").value;
+    if (rp.every) $("#saveBtn").textContent = rp.edit ? "Save changes" : "Save repeating shift";
+    else if (state.logKind !== "holiday") $("#saveBtn").textContent = was ? "Save changes" : partsOf(state.logDate).length ? "Add this shift" : "Save shift";
+    if (!rp.edit) return;
+    $("#logTitle").textContent = "Change a repeating shift"; $("#fDateLbl").textContent = "Changes start on";
+    $("#editNote").hidden = false; $("#editNote").textContent = "Past shifts stay as they are, and so do days you've already changed or removed.";
+    $("#delBtn").hidden = true; $("#fParts").hidden = true;
+  }
+  // what saving this repeat would do: the pattern, every day to write, and what gets added or left out
+  function repeatPlan(s) {
+    const old = rp.edit ? patById(rp.edit) : null;
+    let p = { id: old ? old.id : "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), days: [...rp.days], every: rp.every, from: s.date,
+      until: $("#fRepUntil").value || null, shift: shiftOnly(s), skip: old ? old.skip || [] : [], filled: null, paused: old ? !!old.paused : false };
+    const days = old ? withoutRepeat(old.id, s.date, state.raw, partsOf) : new Map();
+    const get = d => days.has(d) ? days.get(d) : partsOf(d);
+    // a shift already saved stays on its day (it joins the repeat if the day is ticked), and the repeat carries on from the next day
+    if (!old && !state.isNew && state.slot < partsOf(s.date).length) {
+      const ps = [...partsOf(s.date)], on = repeatDates(p, s.date, s.date).length;
+      ps[state.slot] = on ? { ...s, pattern: p.id, ...(s.date < todayStr ? { checked: true } : {}) } : s;
+      days.set(s.date, ps); p.filled = s.date;
+    }
+    const r = fillRepeats([p], { today: todayStr, partsOf: get, onHoliday });
+    r.days.forEach((ps, d) => days.set(d, ps));
+    const added = [...days].flatMap(([d, ps]) => ps.filter(x => x.pattern === p.id).map(part => ({ date: d, part }))).sort((a, b) => a.date.localeCompare(b.date));
+    // an already-saved shift that joins the repeat isn't one it adds
+    return { old, pattern: r.patterns[0], days, added: !old && !state.isNew ? added.filter(a => a.date !== s.date) : added, skipped: r.skipped };
+  }
+  // under the Repeat choice: what will be added, and whether the run leaves enough rest
+  function repeatPreview(f) {
+    const w = $("#restWarn"), sum = $("#fRepSum"); w.hidden = true;
+    if (!f.date || !worked(f)) { sum.textContent = "Add the times or paid hours to see what it adds."; return; }
+    if (!rp.days.size) { sum.textContent = "Pick at least one day."; return; }
+    const plan = repeatPlan(f), n = plan.added.length;
+    const left = plan.skipped.filter(x => x.why !== "removed"), hol = left.filter(x => x.why === "holiday").length, clash = left.length - hol;
+    const out = [hol ? `${hol} on holiday` : "", clash ? `${clash} where you already have a shift at that time` : ""].filter(Boolean).join(" and ");
+    sum.textContent = (n ? `Adds ${n} shift${n === 1 ? "" : "s"} from ${dayName(plan.added[0].date)} to ${dayName(plan.added[n - 1].date)}.${plan.pattern.until ? "" : " More are added as the weeks go by."}`
+      : f.date > addKey(todayStr, HORIZON) ? "Shifts appear 8 weeks before they start." : "No shifts to add with these days and dates.") + (out ? ` Leaves out ${out}.` : "");
+    const m = new Map(state.shifts);
+    plan.days.forEach((ps, d) => { if (ps.length) m.set(d, dayView(buildDay(ps))); else m.delete(d); });
+    let bad = null;
+    for (const a of [{ date: f.date }, ...plan.added]) for (const k of [a.date, addKey(a.date, 1)]) {
+      const x = restDay(k, m); if (x.level !== "red" && x.level !== "amber") continue;
+      if (!bad || (x.level === "red" && bad.level !== "red")) bad = { ...x, date: k };
+    }
+    if (!bad) return;
+    w.className = "banner " + bad.level; w.hidden = false;
+    w.textContent = `${bad.level === "red" ? "Not resting enough" : "Watch your rest"} with this repeat. ${dayName(bad.date)}: ${bad.reasons[0]}.`;
+  }
+  async function saveRepeat(s, err) {
+    const until = $("#fRepUntil").value;
+    const problem = err || (!rp.days.size ? "Pick at least one day it repeats on." : until && until < s.date ? "The last date is before the first one."
+      : rp.edit && s.date < todayStr ? "Changes can start today or later. Past shifts stay as they were." : "")
+      || (!rp.edit && state.isNew && sameDayClash(s) ? "These times overlap a shift already on this day. Change the times or the start date." : "");
+    const fail = t => { $("#formError").textContent = t; $("#formError").hidden = false; };
+    if (problem) return fail(problem);
+    $("#formError").hidden = true;
+    if (!state.db) return fail("Saving isn't available. Sign in again, or check that this browser allows site storage.");
+    const plan = repeatPlan(s), before = state.lastGross, edit = !!plan.old, n = plan.added.length;
+    $("#saveBtn").disabled = true;
+    try {
+      // the days first: if that fails, the pattern isn't saved and trying again does it all
+      await writeDays(plan.days);
+      await saveRota([...patList().filter(p => p.id !== plan.pattern.id), plan.pattern]);
+      const newOnes = s.users.filter(u => !(state.cfg.serviceUsers || []).includes(u));
+      if (newOnes.length) { state.cfg.serviceUsers = [...(state.cfg.serviceUsers || []), ...newOnes]; try { await S.main().set({ ...state.cfg }); } catch (e) { } }
+      toast(edit ? "Repeating shift changed" : `Repeating shift saved · ${n} shift${n === 1 ? "" : "s"} added`);
+      const label = $("#saveBtn").textContent;
+      if (!edit && n) {
+        const per = curPeriod(), here = plan.added.filter(a => a.date >= ymd(per.start) && a.date <= ymd(per.end));
+        landSet((here[0] || plan.added[0]).date, here.reduce((t, a) => t + calc(a.part).total, 0), before);
+        await saveTick($("#saveBtn"));
+      }
+      state.editing = null; repeatReset(todayStr);
+      if (edit) openSettings("work"); else show("overview");
+      saveTickReset($("#saveBtn"), label); renderRepeats();
+    } catch (e) { fail("The repeating shift didn't save. Check your connection and try again."); }
+    finally { $("#saveBtn").disabled = false; }
+  }
+  $("#fRepeat").addEventListener("click", e => { const b = e.target.closest("[data-every]"); if (!b) return; rp.every = Number(b.dataset.every); repeatUI(); preview(); });
+  $("#fRepDays").addEventListener("click", e => { const b = e.target.closest("[data-dow]"); if (!b) return; const d = Number(b.dataset.dow); rp.touched = true; if (rp.days.has(d)) rp.days.delete(d); else rp.days.add(d); repeatUI(); preview(); });
+  $("#fRepUntil").addEventListener("change", () => { repeatUI(); preview(); });
+  $("#fRepClear").addEventListener("click", () => { $("#fRepUntil").value = ""; repeatUI(); preview(); });
+  function openRepeat(id) {
+    const p = patById(id); if (!p) return;
+    const next = repeatDates(p, addKey(todayStr, 1), addKey(todayStr, 70))[0] || (p.from > todayStr ? p.from : addKey(todayStr, 1));
+    state.nextLogKind = "shift"; openLog(next, "new", { ...p.shift, date: next });
+    setLogKind("shift");
+    rp.edit = id; rp.every = p.every || 1; rp.days = new Set(p.days); rp.touched = true; $("#fRepUntil").value = p.until && p.until >= next ? p.until : "";
+    $("#logForm").classList.add("repedit"); shiftLabels(); preview(); show("log");
+  }
+  $("#fRepAll").addEventListener("click", () => { const was = partsOf(state.logDate)[state.slot]; if (was) openRepeat(was.pattern); });
+  $("#repAdd").addEventListener("click", () => { openLog(todayStr, "new"); setLogKind("shift"); rp.every = 1; repeatUI(); preview(); show("log"); });
+
+  // Settings → Work and pay: each repeat, with change, pause and delete
+  function renderRepeats() {
+    const list = patList();
+    $("#repList").innerHTML = list.length ? `<ul class="replist">${list.map(p => {
+      const ended = p.until && p.until < todayStr, when = [p.from > todayStr ? `starts ${dayName(p.from)}` : "", p.until ? `${ended ? "ended" : "until"} ${dayName(p.until)}` : "", p.paused ? "paused" : ""].filter(Boolean).join(" · ");
+      return `<li class="${p.paused || ended ? "off" : ""}" data-id="${esc(p.id)}"><div class="repwhat"><b>${esc(p.shift.type || "Shift")} · ${esc(shiftTimes(p.shift))}</b><span>${esc(describeDays(p))}${(p.shift.users || []).length ? ` · ${esc(p.shift.users.join(", "))}` : ""}</span>${when ? `<small>${esc(when)}</small>` : ""}</div>`
+        + (state.repDel === p.id ? `<div class="repsure"><span>Upcoming shifts it added come off your log. Past ones stay.</span><button type="button" class="btn danger" data-rep="yes">Delete</button><button type="button" class="btn secondary" data-rep="no">Keep it</button></div>`
+          : `<div class="repacts"><button type="button" data-rep="edit">Change</button>${ended ? "" : `<button type="button" data-rep="pause">${p.paused ? "Resume" : "Pause"}</button>`}<button type="button" data-rep="del">Delete</button></div>`) + `</li>`;
+    }).join("")}</ul>` : `<p class="repnone">None yet. Work the same hours each week? Add them once and Shiftbuck logs them for you.</p>`;
+  }
+  async function repeatPause(id) {
+    const p = patById(id); if (!p) return;
+    if (!p.paused) {
+      await writeDays(withoutRepeat(id, addKey(todayStr, 1), state.raw, partsOf));
+      await saveRota(patList().map(x => x.id === id ? { ...x, paused: true, filled: todayStr } : x));
+      toast("Paused. Its upcoming shifts are off your log.");
+    } else {
+      const r = fillRepeats([{ ...p, paused: false, filled: todayStr }], { today: todayStr, partsOf, onHoliday });
+      await writeDays(r.days);
+      await saveRota(patList().map(x => x.id === id ? r.patterns[0] : x));
+      toast(`Back on · ${r.added.length} shift${r.added.length === 1 ? "" : "s"} added`);
+    }
+  }
+  $("#repList").addEventListener("click", async e => {
+    const b = e.target.closest("[data-rep]"); if (!b) return;
+    const id = b.closest("[data-id]").dataset.id, a = b.dataset.rep;
+    if (a === "edit") return openRepeat(id);
+    if (a === "del" || a === "no") { state.repDel = a === "del" ? id : null; return renderRepeats(); }
+    b.disabled = true;
+    try {
+      if (a === "pause") await repeatPause(id);
+      else { await writeDays(withoutRepeat(id, addKey(todayStr, 1), state.raw, partsOf)); state.repDel = null; await saveRota(patList().filter(p => p.id !== id)); toast("Repeating shift deleted"); }
+    } catch (e2) { toast("That didn't save. Try again."); }
+    renderRepeats();
+  });
+
+  // Home: did last week's repeating shifts really happen? (a cancelled one would otherwise stay in the pay)
+  const checkKey = x => `${x.date}|${x.part.pattern}|${x.part.start || ""}`;
+  function renderCheck() {
+    const items = state.loaded ? toCheck(state.raw, todayStr, partsOf) : [];
+    $("#ovCheck").hidden = !items.length; if (!items.length) return;
+    $("#ovCheckList").innerHTML = items.map(x => `<label class="checkrow"><input type="checkbox" data-check="${esc(checkKey(x))}"${state.checkOff.has(checkKey(x)) ? "" : " checked"}><span><b>${esc(dayName(x.date))}</b><small>${esc(x.part.type || "Shift")} · ${esc(shiftTimes(x.part))}</small></span><em class="num">${gbp(calc(x.part).total)}</em></label>`).join("");
+    checkLabel(items);
+  }
+  function checkLabel(items) {
+    const n = items.filter(x => state.checkOff.has(checkKey(x))).length;
+    $("#ovCheckSave").textContent = !n ? (items.length === 1 ? "Yes, I worked it" : "Yes, I worked them all") : n === items.length ? (n === 1 ? "Remove it" : `Remove all ${n}`) : `Remove ${n} and keep the rest`;
+  }
+  $("#ovCheckList").addEventListener("change", e => { const c = e.target.closest("[data-check]"); if (!c) return; if (c.checked) state.checkOff.delete(c.dataset.check); else state.checkOff.add(c.dataset.check); checkLabel(toCheck(state.raw, todayStr, partsOf)); });
+  $("#ovCheckSave").addEventListener("click", async () => {
+    const items = toCheck(state.raw, todayStr, partsOf), gone = items.filter(x => state.checkOff.has(checkKey(x)));
+    const asked = new Set(items.map(checkKey)), days = new Map();
+    for (const date of new Set(items.map(x => x.date))) {
+      days.set(date, partsOf(date).flatMap(part => { const k = checkKey({ date, part }); return !asked.has(k) ? [part] : state.checkOff.has(k) ? [] : [{ ...part, checked: true }]; }));
+    }
+    $("#ovCheckSave").disabled = true;
+    try {
+      await writeDays(days);
+      if (gone.length) await addSkips(gone.map(x => ({ id: x.part.pattern, date: x.date })));
+      state.checkOff.clear(); toast(gone.length ? `${gone.length} shift${gone.length === 1 ? "" : "s"} removed from your pay` : "Thanks, all confirmed");
+    } catch (e) { toast("That didn't save. Try again."); }
+    finally { $("#ovCheckSave").disabled = false; }
+  });
+
+  // when the app opens, add the shifts each repeat now owes (8 weeks ahead)
+  async function topUp() {
+    if (state.topped || state.needsSetup || !(state.loaded && state.rotaLoaded && state.holLoaded && state.mainLoaded)) return;
+    state.topped = true;
+    const r = fillRepeats(patList(), { today: todayStr, partsOf, onHoliday });
+    if (JSON.stringify(r.patterns) === JSON.stringify(patList())) return;
+    try { await writeDays(r.days); await saveRota(r.patterns); } catch (e) { state.topped = false; }
+  }
 
   // ---------- timesheet actions ----------
   function csv() {
@@ -1150,7 +1361,7 @@ import "./scene.js";
     // app: "Shiftbook" is the backup format's label from before the rename to Shiftbuck; kept so old and new backups match
     const data = {
       exportedAt: new Date().toISOString(), app: "Shiftbook", schemaVersion: 1, config: state.cfg, money: state.money,
-      shifts: [...state.raw.values()].sort((a, b) => a.date.localeCompare(b.date)), spend: Object.fromEntries(state.spend), payslips: Object.fromEntries(state.payslips), holidays: Object.fromEntries(state.holidays || new Map())
+      shifts: [...state.raw.values()].sort((a, b) => a.date.localeCompare(b.date)), spend: Object.fromEntries(state.spend), payslips: Object.fromEntries(state.payslips), holidays: Object.fromEntries(state.holidays || new Map()), repeats: state.rota
     };
     try { await state.downloads.save({ filename: `Shiftbuck_backup_${todayStr}.json`, data: JSON.stringify(data, null, 2) }); } catch (e) { if (e?.code !== "cancelled") toast("The backup wasn't saved"); }
   };
@@ -1394,6 +1605,7 @@ import "./scene.js";
         if (!dayParts(raw).some(p => (p.users || []).includes(from))) continue;
         await S.shifts().doc(k).set(buildDay(dayParts(raw).map(p => ({ ...p, users: [...new Set((p.users || []).map(u => (u === from ? to : u)))] })))); n++;
       }
+      await repeatUsers(us => [...new Set(us.map(u => (u === from ? to : u)))]);
       const list = [...new Set((state.cfg.serviceUsers || []).map(u => (u === from ? to : u)))];
       const next = { ...state.cfg, serviceUsers: list.includes(to) ? list : [...list, to] };
       if (next.userPlaces && next.userPlaces[from] != null) { const m = { ...next.userPlaces }; if (m[to] == null) m[to] = m[from]; delete m[from]; next.userPlaces = m; }
@@ -1420,6 +1632,7 @@ import "./scene.js";
         if (!dayParts(raw).some(p => (p.users || []).includes(from))) continue;
         await S.shifts().doc(k).set(buildDay(dayParts(raw).map(p => ({ ...p, users: (p.users || []).filter(u => u !== from) })))); n++;
       }
+      await repeatUsers(us => us.filter(u => u !== from));
       const next = { ...state.cfg, serviceUsers: (state.cfg.serviceUsers || []).filter(u => u !== from) };
       if (next.userPlaces && next.userPlaces[from] != null) { const m = { ...next.userPlaces }; delete m[from]; next.userPlaces = m; }
       await S.main().set(next);
@@ -2236,7 +2449,7 @@ import "./scene.js";
         (state.holidays || new Map()).forEach((_, k) => jobs.push(S.holidays().doc(k).delete()));
         (state.payslips || new Map()).forEach((_, k) => jobs.push(payCol().doc(k).delete()));
         await Promise.all(jobs);
-        await S.money().delete(); await S.main().delete();
+        await S.rota().delete(); await S.money().delete(); await S.main().delete();
         if (window.SBAuth) { try { await SBAuth.deleteAccount(); } catch (e3) { } toast("Your account has been deleted"); setTimeout(() => location.reload(), 1200); return; }
         $("#delAllConfirm").hidden = true; $("#delAll").hidden = false; toast("All your Shiftbuck data has been deleted");
       } catch (e2) { toast("Some data wasn't deleted. Try again."); }
@@ -3033,7 +3246,8 @@ import "./scene.js";
   // ---------- boot ----------
   try { state.pane = localStorage.getItem("sb.pane") || "earnings"; const st = localStorage.getItem("sb.start"), v = st === "overview" || st === "stats" ? st : localStorage.getItem("sb.view"); if (v && v !== "log") show(v); } catch (e) { }
   if (!document.body.dataset.view) document.body.dataset.view = state.view || "overview"; // so the bottom menu highlights the first screen too
-  openLog(todayStr, "new"); fillSettings(); render();
+  // the form is filled once before anything has loaded; the first tap on Log shift fills it again with the person's own rate
+  openLog(todayStr, "new"); state.editing = null; fillSettings(); render();
   // Draw the charts again when their width changes: a screen or pane opening (hidden charts have no width), a phone turning, a window resizing
   if ("ResizeObserver" in window) {
     let raf = 0;
@@ -3053,7 +3267,7 @@ import "./scene.js";
     // every viewer's data lives in their own private subtree: data/users/<their id>/...
     const base = "data/users/" + uid;
     S = {
-      profile: () => db.doc(base + "/profile"), main: () => db.doc(base + "/main"), money: () => db.doc(base + "/money"),
+      profile: () => db.doc(base + "/profile"), main: () => db.doc(base + "/main"), money: () => db.doc(base + "/money"), rota: () => db.doc(base + "/repeats"),
       shifts: () => db.doc(base + "/main").collection("shifts"), spend: () => db.doc(base + "/main").collection("spend"), holidays: () => db.doc(base + "/main").collection("holidays")
     };
     setSync("ok", window.SBAuth && SBAuth.mode === "supabase" ? "Synced · private to you" : "Demo · saved in this browser");
@@ -3068,10 +3282,18 @@ import "./scene.js";
     S.main().onSnapshot(snap => {
       state.needsSetup = !snap.exists; setupMode(state.needsSetup); state.hlFilled = false;
       state.cfg = { ...DEFAULTS, ...(snap.exists ? snap.data() : {}) }; fillSettings(); if (!state.editing || state.view !== "log") renderUserChips(); render();
+      // reloaded straight onto Log shift: swap the default rate and fare for the person's own, unless they've typed
+      if (!state.mainLoaded && state.isNew) {
+        if ($("#fRate").value === String(DEFAULTS.hourlyRate)) $("#fRate").value = usualRate();
+        if (!Number($("#fFare").value)) $("#fFare").value = Number(state.cfg.busFare) || 0;
+        fareUsualUI(); preview();
+      }
+      state.mainLoaded = true; topUp();
     }, () => { });
     S.money().onSnapshot(snap => { state.money = { ...MONEY_DEFAULTS, ...(snap.exists ? snap.data() : {}) }; render(); }, () => { });
     payCol().limit(120).onSnapshot(snap => { state.payslips = new Map(snap.docs.map(d => [d.id, d.data()])); render(); }, () => { });
-    S.holidays().limit(500).onSnapshot(snap => { state.holidays = new Map(snap.docs.map(d => [d.id, d.data()])); render(); }, () => { });
+    S.holidays().limit(500).onSnapshot(snap => { state.holidays = new Map(snap.docs.map(d => [d.id, d.data()])); render(); state.holLoaded = true; topUp(); }, () => { });
+    S.rota().onSnapshot(snap => { state.rota = { patterns: [], ...(snap.exists ? snap.data() : {}) }; state.rotaLoaded = true; render(); topUp(); }, () => { });
     S.spend().limit(200).onSnapshot(snap => {
       const typingSpend = /^ps-/.test(document.activeElement?.id || "");
       if (!typingSpend) { state.spend = new Map(snap.docs.map(d => [d.id, d.data()])); render(); }
@@ -3080,7 +3302,7 @@ import "./scene.js";
       // state.raw is each day as saved; state.shifts is what the rest of the app reads: one view per day, with every shift that day added up (see dayView)
       state.raw = new Map(snap.docs.map(d => [d.id, d.data()]).filter(([, v]) => v && v.date)); // skip a row caught mid-delete
       state.shifts = new Map([...state.raw].map(([k, v]) => [k, dayView(v)]));
-      state.loaded = true; render(); cleanSeeds();
+      state.loaded = true; render(); cleanSeeds(); topUp();
       if (!state._supChk) { state._supChk = true; setTimeout(supportCheck, 2500); }
     }, e => { setSync("bad", e?.code === "revoked" ? "Access to this Shiftbuck changed" : "Live updates stopped. Reload to reconnect"); });
   })();

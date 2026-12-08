@@ -240,6 +240,12 @@
     <!-- OVERVIEW -->
     <section class="view" id="view-overview">
       <div class="hello"><h2><span id="helloTxt">Hello</span> <span class="wave" aria-hidden="true">👋</span></h2><small id="helloSub">Here's how this pay period is going.</small></div>
+      <div class="card checkcard" id="ovCheck" hidden>
+        <h2>Did you work these?</h2>
+        <p class="hint">Your repeating shifts from before this week. Untick any you didn't work, and they come out of your pay.</p>
+        <div id="ovCheckList"></div>
+        <div class="actions"><button type="button" class="btn" id="ovCheckSave">Yes, I worked them all</button></div>
+      </div>
       <div class="card hero">
         <div class="eyebrow">Gross pay this period</div>
         <div class="big" id="gross">£0.00</div>
@@ -823,6 +829,12 @@
               <div class="actions setsave"><button class="btn" type="submit" id="setSave">Save changes</button><span class="hint setdirty" id="setDirty" hidden>You have changes that aren't saved yet.</span></div>
             </form>
           </div>
+          <div class="card" id="repCard">
+            <h3>Your repeating shifts</h3>
+            <p class="hint">Shiftbuck adds these to your log 8 weeks ahead.</p>
+            <div id="repList"></div>
+            <div class="actions"><button type="button" class="btn secondary" id="repAdd">Add a repeating shift</button></div>
+          </div>
           <div class="card setlinks">
             <nav class="aboutlist" aria-label="More pay settings">
               <button type="button" data-gopane="takehome"><span>Tax, pension and student loan <small>used for your take-home pay</small></span></button>
@@ -1078,7 +1090,24 @@
             <div class="field">
               <label for="fBreak">Unpaid break (hrs) <span class="hint">blank if none</span></label>
               <input type="number" id="fBreak" min="0" max="24" step="0.25" inputmode="decimal"></div>
-          </div>        <div class="field shiftonly">
+          </div>
+          <div class="field shiftonly repfield" id="fRepField">
+            <span class="lbl">Repeat</span>
+            <div class="seg repseg" id="fRepeat" role="group" aria-label="Repeat">
+              <button type="button" data-every="0" aria-pressed="true">Doesn't repeat</button>
+              <button type="button" data-every="1" aria-pressed="false">Every week</button>
+              <button type="button" data-every="2" aria-pressed="false">Every 2 weeks</button>
+            </div>
+            <div class="repmore" id="fRepMore" hidden>
+              <span class="lbl">On these days</span>
+              <div class="repdays" id="fRepDays" role="group" aria-label="Days it repeats on"><button type="button" data-dow="1" aria-pressed="false" aria-label="Monday">Mon</button><button type="button" data-dow="2" aria-pressed="false" aria-label="Tuesday">Tue</button><button type="button" data-dow="3" aria-pressed="false" aria-label="Wednesday">Wed</button><button type="button" data-dow="4" aria-pressed="false" aria-label="Thursday">Thu</button><button type="button" data-dow="5" aria-pressed="false" aria-label="Friday">Fri</button><button type="button" data-dow="6" aria-pressed="false" aria-label="Saturday">Sat</button><button type="button" data-dow="0" aria-pressed="false" aria-label="Sunday">Sun</button></div>
+              <div class="field"><label for="fRepUntil">Last date <span class="hint">leave it empty to carry on</span></label>
+                <div class="repuntil"><input type="date" id="fRepUntil"><button type="button" class="calclear" id="fRepClear" hidden>No end date</button></div></div>
+              <p class="hint" id="fRepSum" aria-live="polite"></p>
+            </div>
+          </div>
+          <div class="banner info shiftonly repnote" id="fRepNote" hidden><span>This is one of your repeating shifts. Changes here only change this day.</span><button type="button" id="fRepAll">Change the repeat</button></div>
+        <div class="field shiftonly">
           <label for="fRate"><span id="fRateLbl">Hourly rate for this shift (£)</span></label>
           <input type="number" id="fRate" min="0" max="200" step="0.01" inputmode="decimal">
         </div>

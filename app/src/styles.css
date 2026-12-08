@@ -1944,3 +1944,36 @@ html[data-motion="reduce"] .landchip,html[data-motion="reduce"] .hero.landing::a
 .hlsetlink{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap}
 .hlsetlink h2{margin-bottom:4px}
 .hlsetlink p{margin:0}
+
+/* repeating shifts: the choice in the log form, the list in Settings, and the "Did you work these?" card */
+.repfield .seg{grid-template-columns:repeat(3,minmax(0,1fr))}
+.repfield .seg button{font-size:14px;padding:10px 4px;min-height:44px}
+#logForm.repedit #fKind{display:none}
+#logForm.repedit>.field:has(#fKind){display:none}
+.repmore{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.repdays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.repdays button{min-height:44px;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--muted);font-weight:600;font-size:13px;cursor:pointer}
+.repdays button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.repuntil{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.repuntil .dbtn{flex:1;min-width:180px}
+.repmore p{margin:0}
+.repnote{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.repnote button,.repacts button{border:0;background:transparent;color:var(--ink);font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:10px 0;min-height:40px}
+.replist{list-style:none;margin:0 0 12px;padding:0}
+.replist li{display:flex;align-items:center;justify-content:space-between;gap:6px 16px;flex-wrap:wrap;padding:12px 0;border-top:1px solid var(--line)}
+.replist li.off .repwhat{opacity:.62}
+.repwhat{display:flex;flex-direction:column;gap:2px;min-width:0}
+.repwhat span,.repwhat small{color:var(--muted);font-size:14px}
+.repacts{display:flex;gap:18px}
+.repsure{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%}
+.repsure span{flex:1 1 220px;font-size:14px}
+.repnone{margin:0 0 12px;color:var(--muted)}
+.checkcard h2{margin-bottom:4px}
+.checkcard>p{margin:0 0 6px}
+.checkrow{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line);cursor:pointer}
+.checkrow input{width:22px;height:22px;flex:none;accent-color:var(--good)}
+.checkrow span{flex:1;display:flex;flex-direction:column;min-width:0}
+.checkrow small{color:var(--muted)}
+.checkrow em{font-style:normal;font-weight:700}
+.checkrow input:not(:checked)~span,.checkrow input:not(:checked)~em{text-decoration:line-through;opacity:.55}
+.checkcard .actions{margin-top:10px}
