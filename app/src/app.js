@@ -122,7 +122,7 @@ import "./scene.js";
     $("#who").textContent = [state.cfg.name, state.cfg.role].filter(Boolean).join(" · ") || "Support Worker";
     $("#periodLabel").innerHTML = `${fmt(p.start, { day: "numeric", month: "short" })} – ${fmt(p.end, { day: "numeric", month: "short", year: "numeric" })}<small>${state.offset === 0 ? "Current pay period" : state.offset < 0 ? Math.abs(state.offset) + " period" + (state.offset < -1 ? "s" : "") + " ago" : "Upcoming"}</small>`;
     renderOverview(p, sm); renderSheet(p, sm); renderMoney(p, sm); renderForecast(); renderRecent(sm); renderProfile(); renderHello(sm); renderHoliday();
-    animNext = false;
+    animNext = false; landTry(); landWatch();
   }
 
   // Profile: who you are, this pay period at a glance, and everything saved about you.
@@ -151,16 +151,80 @@ import "./scene.js";
     return `${s.start}–${s.end}`;
   }
 
-  // Small motions that show what changed (all skipped when animations are reduced, in Settings or on the phone):
-  // "+£143" floats up from the pay figure after a new shift is saved, and a rest card that turns amber or red
-  // pulses twice, then stays still.
+  // Small motions that show what changed (all skipped when "Reduce animations" is on, or the device asks for less motion).
+  // A new shift "lands": the Save button turns into a tick, then on Home the pay figure counts up from the old total to
+  // the new one, a "+£143" chip pops out and floats away with a few sparks, and the shift's day lands on the calendar
+  // (when it's scrolled into view) and in Recent shifts. A rest card that turns amber or red pulses twice.
   const calmNow = () => (window.SBCalm ? window.SBCalm() : matchMedia("(prefers-reduced-motion: reduce)").matches);
-  function payBump() {
-    const amt = state.bump; state.bump = null;
-    if (!amt || calmNow()) return;
-    const hero = $("#gross") && $("#gross").closest(".hero"); if (!hero) return;
-    const b = document.createElement("span"); b.className = "bump num"; b.setAttribute("aria-hidden", "true"); b.textContent = "+" + gbp(amt);
-    hero.appendChild(b); b.addEventListener("animationend", () => b.remove()); setTimeout(() => b.remove(), 1500);
+  const nap = ms => new Promise(r => setTimeout(r, ms));
+  // the Save button's tick; resolves when it's time to move on. The button's own label comes back when the form next opens.
+  async function saveTick(btn) {
+    if (!btn || calmNow()) return;
+    btn.classList.add("saved");
+    btn.innerHTML = `<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Saved</span>`;
+    await nap(560);
+  }
+  function saveTickReset(btn, label) { if (!btn) return; btn.classList.remove("saved"); if (label) btn.textContent = label; }
+  // what to play on Home once it shows the new figure: { date, amount, from, at }
+  // from: Home's pay total before saving (read it before the save, because the saved shift can re-render it straight away)
+  function landSet(date, amount, before) {
+    if (calmNow()) { state.landed = null; return; }
+    const p = curPeriod(), d = parse(date);
+    state.landed = { date, amount, from: d >= p.start && d <= p.end && Number.isFinite(before) ? before : null, at: Date.now() };
+  }
+  function landTry() {
+    const L = state.landed; if (!L || state.view !== "overview" || !state.loaded) return;
+    if (Date.now() - L.at > 6000) { state.landed = null; return; }
+    // the save can reach Home before the new figure does: wait for the render that has it
+    if (L.from !== null && L.amount && state.lastGross === L.from) return;
+    state.landed = null;
+    landPlay(L);
+  }
+  function landPlay(L) {
+    const big = $("#gross"), hero = big && big.closest(".hero");
+    if (hero && L.from !== null && L.amount > 0) {
+      // the old figure shows at once and the count starts once Home has slid in. While it counts, renders update the
+      // target (big.dataset.to) instead of the figure, so a second render can't cut it short.
+      const from = Math.max(0, L.from);
+      big.dataset.hold = "1"; big.dataset.to = String(state.lastGross); big.textContent = gbp(from);
+      let t0 = 0;
+      const step = () => {
+        const to = Number(big.dataset.to), k = Math.min(1, Math.max(0, performance.now() - t0) / 1000), e = 1 - Math.pow(1 - k, 4);
+        big.textContent = gbp(k < 1 ? from + (to - from) * e : to);
+        if (k < 1) requestAnimationFrame(step); else { delete big.dataset.hold; big.classList.remove("settle"); void big.offsetWidth; big.classList.add("settle"); }
+      };
+      setTimeout(() => { t0 = performance.now(); requestAnimationFrame(step); landHero(hero, L); }, LAND_WAIT);
+    }
+    landMark(L.date);
+  }
+  const LAND_WAIT = 320;
+  // a sweep of light across the pay card, and "+£143" popping out with sparks, then floating off
+  function landHero(hero, L) {
+    hero.classList.remove("landing"); void hero.offsetWidth; hero.classList.add("landing");
+    setTimeout(() => hero.classList.remove("landing"), 1400);
+    const chip = document.createElement("span"); chip.className = "landchip num"; chip.setAttribute("aria-hidden", "true");
+    chip.innerHTML = `<b>+${gbp(L.amount)}</b>` + Array.from({ length: 10 }, (_, i) => {
+      const a = (i / 10) * Math.PI * 2 + 0.3, r = 26 + (i % 3) * 9;
+      return `<i style="--dx:${(Math.cos(a) * r).toFixed(1)}px;--dy:${(Math.sin(a) * r).toFixed(1)}px;--dl:${120 + (i % 4) * 25}ms"></i>`;
+    }).join("");
+    hero.appendChild(chip); setTimeout(() => chip.remove(), 1900);
+  }
+  // the day on the calendar and the row in Recent shifts land when they're on screen, within a few seconds of saving.
+  // Home can render again meanwhile and replace them, so render() calls landWatch() to watch the new ones.
+  let landM = null, landIO = null;
+  function landMark(date) { landM = { date, until: Date.now() + 8000, done: new Set() }; landWatch(); }
+  function landWatch() {
+    if (landIO) { landIO.disconnect(); landIO = null; }
+    if (!landM || Date.now() > landM.until || !("IntersectionObserver" in window)) { landM = null; return; }
+    const M = landM, els = ["cal", "recent"].filter(k => !M.done.has(k)).map(k => document.querySelector(`#${k} button[data-date="${M.date}"]`)).filter(Boolean);
+    if (!els.length) return;
+    const io = landIO = new IntersectionObserver(es => es.forEach(en => {
+      if (!en.isIntersecting || landM !== M) return;
+      const el = en.target, k = el.closest("#cal") ? "cal" : "recent"; io.unobserve(el); M.done.add(k);
+      setTimeout(() => { el.classList.remove("landed"); void el.offsetWidth; el.classList.add("landed"); setTimeout(() => el.classList.remove("landed"), 1300); }, k === "cal" ? 380 : 620);
+    }), { threshold: 0.6 });
+    els.forEach(el => io.observe(el));
+    setTimeout(() => { if (landIO === io) { io.disconnect(); landIO = null; } }, M.until - Date.now());
   }
   const lastRest = new Map();
   function restPulse(card, level) {
@@ -182,8 +246,8 @@ import "./scene.js";
 
   function renderOverview(p, sm) {
     const t = sm.t;
-    $("#gross").textContent = gbp(t.gross);
-    payBump();
+    const grossEl = $("#gross"); state.lastGross = t.gross;
+    if (grossEl.dataset.hold) grossEl.dataset.to = String(t.gross); else grossEl.textContent = gbp(t.gross); // the shift-saved count-up is running
     const dd = deductions(t.gross, state.money);
     $("#grossNet").innerHTML = `<span>Estimated take-home after tax, NI and pension <b>${gbp(dd.net)}</b></span><span>Unpaid breaks <b>${hrs(t.breaks)} hrs</b>, worth <b>${gbp(t.breaks * state.cfg.hourlyRate)}</b></span>${t.fares ? `<span>Bus fares you paid <b>${gbp(t.fares)}</b></span>` : ""}`;
     const g = t.gross || 1;
@@ -571,6 +635,7 @@ import "./scene.js";
   function countUp(root) {
     if (!root || (window.SBCalm ? window.SBCalm() : matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
     root.querySelectorAll(".hero .big, .pfstat b").forEach(el => {
+      if (el.dataset.hold || (state.landed && el.id === "gross")) return; // the shift-saved count-up has it
       const txt = el.textContent.trim(), m = txt.match(/^(£)(-?[\d,]+(?:\.\d\d)?)$/);
       if (!m) return;
       const to = parseFloat(m[2].replace(/,/g, "")), dec = (m[2].split(".")[1] || "").length, t0 = performance.now();
@@ -605,6 +670,7 @@ import "./scene.js";
     try { localStorage.setItem("sb.view", view); } catch (e) { }
     window.scrollTo({ top: 0 });
     countUp($("#view-" + view));
+    if (view === "overview") landTry();
   }
   document.querySelectorAll("[data-view],[data-go]").forEach(b => b.addEventListener("click", () => { const v = b.dataset.view || b.dataset.go; if (v === "log" && !state.editing) openLog(todayStr, "new"); show(v); }));
   // pills, and the links on Overview that jump to a pane
@@ -968,7 +1034,9 @@ import "./scene.js";
       const drop = !$("#fHolRemoveRow").hidden && $("#fHolRemove").checked ? r.days.filter(d => d.source === "shift").map(d => d.date) : [];
       for (const k of drop) { try { await S.shifts().doc(k).delete(); } catch (e3) { } }
       toast(`Holiday saved · ${hrsTxt(doc.hours)}${doc.status === "pending" ? " · waiting for approval" : ""}${drop.length ? ` · ${drop.length} shift${drop.length === 1 ? "" : "s"} taken out of your log` : ""}`);
-      state.editing = null; show("overview");
+      const label = $("#saveBtn").textContent;
+      if (!state.holEditing) { landSet(f, 0); await saveTick($("#saveBtn")); }
+      state.editing = null; show("overview"); saveTickReset($("#saveBtn"), label);
     } catch (e2) { err("The holiday didn't save. Check your connection and try again."); }
     finally { $("#saveBtn").disabled = false; }
   }
@@ -1016,13 +1084,15 @@ import "./scene.js";
     $("#formError").hidden = true;
     if (!state.db) { $("#formError").textContent = "Saving isn't available. Sign in again, or check that this browser allows site storage."; $("#formError").hidden = false; return; }
     $("#saveBtn").disabled = true;
+    const before = state.lastGross;
     try {
       await S.shifts().doc(s.date).set(buildDay(withSlot(s)));
       const newOnes = s.users.filter(u => !(state.cfg.serviceUsers || []).includes(u));
       if (newOnes.length) { state.cfg.serviceUsers = [...(state.cfg.serviceUsers || []), ...newOnes]; try { await S.main().set({ ...state.cfg }); } catch (e) { } }
       toast(`Shift saved · ${gbp(calc(s).total)}`);
-      if (state.isNew) state.bump = calc(s).total;
-      state.editing = null; show("overview");
+      const label = $("#saveBtn").textContent;
+      if (state.isNew) { landSet(s.date, calc(s).total, before); await saveTick($("#saveBtn")); }
+      state.editing = null; show("overview"); saveTickReset($("#saveBtn"), label);
       syncJotform(s);
     } catch (e2) {
       $("#formError").textContent = e2?.code === "invalid_argument" ? "Shiftbuck couldn't save. Sign out and back in, then try again." : "The shift didn't save. Check your connection and try again.";
