@@ -76,7 +76,7 @@ st.insertAdjacentHTML("beforeend", `<div class="brand"><img src="${LOGO}" alt=""
   <div class="head">${ad.head}</div><div class="sub">${ad.sub}</div>
   ${ad.imgs.map(im => `<div class="frame"><img src="${im.src}" style="width:${im.iw}px">${(im.rings || []).map(() => `<div class="ring"></div>`).join("")}</div>`).join("")}
   ${ad.tag ? `<div class="tag">${ad.tag}</div>` : ""}
-  <div class="cta"><span class="chip">Free for UK care workers</span><span class="url">${URL_TEXT}</span></div>
+  <div class="cta"><span class="chip">Made for UK care workers</span><span class="url">${URL_TEXT}</span></div>
   <div class="small">Example figures shown.</div>`);
 
 window.ready = Promise.all([document.fonts.ready, ...[...document.images].map(i => i.decode().catch(() => {}))]).then(() => {
