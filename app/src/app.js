@@ -336,7 +336,7 @@ import "./scene.js";
     const umax = Math.max(1, ...us.map(u => u[1].shifts));
     $("#users").innerHTML = us.length ? us.map(([n, v]) => `<div class="hbar"><span>${esc(n)}</span><div class="track"><div class="fill" style="width:${(v.shifts / umax) * 100}%"></div></div><span class="val num">${v.shifts}</span></div>`).join("") : `<div class="empty">No shifts yet</div>`;
 
-    renderCumulative(p, sm); renderDow(sm); renderRest(p, sm);
+    renderCumulative(p, sm); renderDow(p); renderRest(p, sm);
     // trend
     const periods = [];
     for (let k = -5; k <= 0; k++) { const pp = periodFor(new Date(), state.offset + k); const s = summarise(pp).t; periods.push({ p: pp, g: s.gross, n: s.shifts }); }
@@ -522,24 +522,38 @@ import "./scene.js";
   $("#cumSel").addEventListener("click", e => { if (e.target.closest("[data-cumclear]")) { state.cumSel = null; applyCumSel(); } });
   $("#calClear").addEventListener("click", () => { state.cumSel = null; applyCumSel(); });
 
-  function renderDow(sm) {
-    const names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], full = ["Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays", "Sundays"];
-    const agg = names.map(() => ({ h: 0, s: 0, n: 0, days: 0 }));
-    sm.rows.forEach(r => { const k = (r.date.getDay() + 6) % 7; agg[k].days++; if (r.c) { agg[k].h += r.c.hourly; agg[k].s += r.c.sleep; agg[k].n++; } });
+  // This week, Monday to Sunday, day by day: what each day pays. On a past or future pay period it shows that period's last week.
+  // Holiday pay counts on approved holiday days, at the same estimate the weekly chart uses; rostered days show paler.
+  function renderDow(p) {
+    const names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const today = parse(todayStr), inP = today >= p.start && today <= p.end, anchor = inP ? today : p.end;
+    const mon = addDays(anchor, -((anchor.getDay() + 6) % 7));
+    const holD = holidayDays();
+    const est = (() => { try { const s2 = holSummary(); return n => s2.mode === "rolledup" || !s2.pay.weeks ? 0 : payEstimate(n, s2.pay, state.cfg.hourlyRate).likely; } catch (e) { return () => 0; } })();
+    const days = names.map((_, i) => {
+      const d = addDays(mon, i), key = ymd(d), s = state.shifts.get(key), c = s ? calc(s) : null, hd = holD.get(key);
+      const hol = !s && hd && hd.status === "approved" && hd.hours ? est(hd.hours) || 0 : 0;
+      return { d, key, h: c ? c.hourly : 0, s: c ? c.sleep : 0, hol, n: s ? dayParts(s).length : 0, fut: key > todayStr, today: key === todayStr };
+    });
+    const sum = days.reduce((t, a) => t + a.h + a.s + a.hol, 0), sofar = days.filter(a => !a.fut).reduce((t, a) => t + a.h + a.s + a.hol, 0);
     const W = chartW("#dow", 300, 640), H = 230, L = 8, T = 24, B = 40, ph = H - T - B, bw = (W - 2 * L) / 7, inner = Math.min(54, bw * 0.6);
-    const max = Math.max(1, ...agg.map(a => a.h + a.s)), y = v => T + ph - (v / max) * ph, base = T + ph;
-    const best = agg.reduce((b, a, i) => (a.h + a.s > agg[b].h + agg[b].s ? i : b), 0);
-    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Earnings by day of the week"><line x1="${L}" x2="${W - L}" y1="${base}" y2="${base}" stroke="var(--line)"/>`;
-    agg.forEach((a, i) => {
-      const cx = L + i * bw + bw / 2, x0 = cx - inner / 2, tot = a.h + a.s;
-      if (a.h) s += `<rect class="bar" style="--d:${i * 50}ms" x="${x0}" y="${y(a.h)}" width="${inner}" height="${base - y(a.h)}" rx="4" fill="var(--day)"/>`;
-      if (a.s) { const top = y(tot), bot = a.h ? y(a.h) - 2 : base; s += `<rect class="bar" style="--d:${i * 50 + 160}ms" x="${x0}" y="${top}" width="${inner}" height="${Math.max(2, bot - top)}" rx="4" fill="var(--night)"/>`; }
-      s += `<text class="lbl" x="${cx}" y="${(tot ? y(tot) : base) - 7}" text-anchor="middle"${i === best && tot ? ' style="font-size:12px"' : ""}>${tot ? gbp0(tot) : ""}</text>`;
-      s += `<text class="axis" x="${cx}" y="${base + 15}" text-anchor="middle" style="${i === best && tot ? "fill:var(--ink);font-weight:700" : ""}">${names[i]}</text><text class="axis" x="${cx}" y="${base + 29}" text-anchor="middle">${a.n} of ${a.days}${bw >= 80 ? " worked" : ""}</text>`;
-      const tip = `<div class="t">${full[i]}</div>Worked <b>${a.n}</b> of ${a.days}<br>Hourly <b>${gbp(a.h)}</b> · Sleep-in <b>${gbp(a.s)}</b><br>Total <b>${gbp(tot)}</b>${a.n ? ` · avg <b>${gbp(tot / a.n)}</b> a shift` : ""}`;
+    const max = Math.max(1, ...days.map(a => a.h + a.s + a.hol)), y = v => T + ph - (v / max) * ph, base = T + ph;
+    const dm = d => fmt(d, { day: "numeric", month: "short" });
+    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Earnings this week, ${dm(mon)} to ${dm(days[6].d)}: ${gbp(sum)}"><line x1="${L}" x2="${W - L}" y1="${base}" y2="${base}" stroke="var(--line)"/>`;
+    days.forEach((a, i) => {
+      const cx = L + i * bw + bw / 2, x0 = cx - inner / 2, tot = a.h + a.s + a.hol, op = a.fut ? ' opacity="0.45"' : "";
+      if (a.h) s += `<rect class="bar" style="--d:${i * 50}ms" x="${x0}" y="${y(a.h)}" width="${inner}" height="${base - y(a.h)}" rx="4" fill="var(--day)"${op}/>`;
+      if (a.s) { const top = y(a.h + a.s), bot = a.h ? y(a.h) - 2 : base; s += `<rect class="bar" style="--d:${i * 50 + 160}ms" x="${x0}" y="${top}" width="${inner}" height="${Math.max(2, bot - top)}" rx="4" fill="var(--night)"${op}/>`; }
+      if (a.hol) { const top = y(tot), bot = a.h + a.s ? y(a.h + a.s) - 2 : base; s += `<rect class="bar" style="--d:${i * 50 + 240}ms" x="${x0}" y="${top}" width="${inner}" height="${Math.max(2, bot - top)}" rx="4" fill="var(--good)"${op}/>`; }
+      s += `<text class="lbl" x="${cx}" y="${(tot ? y(tot) : base) - 7}" text-anchor="middle">${tot ? gbp0(tot) : ""}</text>`;
+      const strong = a.today ? "fill:var(--ink);font-weight:700" : "";
+      s += `<text class="axis" x="${cx}" y="${base + 15}" text-anchor="middle" style="${strong}">${a.today ? "Today" : names[i]}</text><text class="axis" x="${cx}" y="${base + 29}" text-anchor="middle" style="${strong}">${dm(a.d)}</text>`;
+      const what = a.n ? `${a.n} shift${a.n === 1 ? "" : "s"}${a.fut ? " (rostered)" : ""}` : a.hol ? "Holiday" : a.fut ? "Nothing rostered" : "Day off";
+      const tip = `<div class="t">${fmt(a.d, { weekday: "long", day: "numeric", month: "short" })}</div>${what}<br>Hourly <b>${gbp(a.h)}</b> · Sleep-in <b>${gbp(a.s)}</b>${a.hol ? ` · Holiday <b>${gbp(a.hol)}</b>` : ""}<br>Total <b>${gbp(tot)}</b>`;
       s += `<rect class="hit" x="${L + i * bw}" y="${T - 10}" width="${bw}" height="${ph + 44}" data-tip="${esc(tip)}"/>`;
     });
     $("#dow").innerHTML = s + "</svg>"; motion($("#dow"));
+    $("#dowHint").textContent = `${dm(mon)} – ${dm(days[6].d)}: ${gbp(sofar)} so far${sum > sofar ? `, ${gbp(sum)} with rostered shifts` : ""}.`;
   }
 
   function renderWaterfall(g, d, byKind, net) {
