@@ -533,10 +533,12 @@ import "./scene.js";
     const days = names.map((_, i) => {
       const d = addDays(mon, i), key = ymd(d), s = state.shifts.get(key), c = s ? calc(s) : null, hd = holD.get(key);
       const hol = !s && hd && hd.status === "approved" && hd.hours ? est(hd.hours) || 0 : 0;
-      return { d, key, h: c ? c.hourly : 0, s: c ? c.sleep : 0, hol, n: s ? dayParts(s).length : 0, fut: key > todayStr, today: key === todayStr };
+      return { d, key, h: c ? c.hourly : 0, s: c ? c.sleep : 0, hr: c ? c.net : 0, sl: s ? dayParts(s).filter(x => x.sleepIn).length : 0, hol, n: s ? dayParts(s).length : 0, fut: key > todayStr, today: key === todayStr };
     });
-    const sum = days.reduce((t, a) => t + a.h + a.s + a.hol, 0), sofar = days.filter(a => !a.fut).reduce((t, a) => t + a.h + a.s + a.hol, 0);
-    const W = chartW("#dow", 300, 640), H = 230, L = 8, T = 24, B = 40, ph = H - T - B, bw = (W - 2 * L) / 7, inner = Math.min(54, bw * 0.6);
+    const sum = days.reduce((t, a) => t + a.h + a.s + a.hol, 0), past = days.filter(a => !a.fut), sofar = past.reduce((t, a) => t + a.h + a.s + a.hol, 0);
+    const hrsDone = past.reduce((t, a) => t + a.hr, 0), hrsAll = days.reduce((t, a) => t + a.hr, 0), slDone = past.reduce((t, a) => t + a.sl, 0);
+    const hTxt = n => `${hrs(n)} hr${Math.abs(n - 1) < 0.05 ? "" : "s"}`;
+    const W = chartW("#dow", 300, 640), H = 244, L = 8, T = 24, B = 54, ph = H - T - B, bw = (W - 2 * L) / 7, inner = Math.min(54, bw * 0.6);
     const max = Math.max(1, ...days.map(a => a.h + a.s + a.hol)), y = v => T + ph - (v / max) * ph, base = T + ph;
     const dm = d => fmt(d, { day: "numeric", month: "short" });
     let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Earnings this week, ${dm(mon)} to ${dm(days[6].d)}: ${gbp(sum)}"><line x1="${L}" x2="${W - L}" y1="${base}" y2="${base}" stroke="var(--line)"/>`;
@@ -548,12 +550,13 @@ import "./scene.js";
       s += `<text class="lbl" x="${cx}" y="${(tot ? y(tot) : base) - 7}" text-anchor="middle">${tot ? gbp0(tot) : ""}</text>`;
       const strong = a.today ? "fill:var(--ink);font-weight:700" : "";
       s += `<text class="axis" x="${cx}" y="${base + 15}" text-anchor="middle" style="${strong}">${a.today ? "Today" : names[i]}</text><text class="axis" x="${cx}" y="${base + 29}" text-anchor="middle" style="${strong}">${dm(a.d)}</text>`;
+      if (a.hr) s += `<text class="axis" x="${cx}" y="${base + 43}" text-anchor="middle"${a.fut ? ' opacity="0.6"' : ""}>${hrs(a.hr)}h</text>`;
       const what = a.n ? `${a.n} shift${a.n === 1 ? "" : "s"}${a.fut ? " (rostered)" : ""}` : a.hol ? "Holiday" : a.fut ? "Nothing rostered" : "Day off";
-      const tip = `<div class="t">${fmt(a.d, { weekday: "long", day: "numeric", month: "short" })}</div>${what}<br>Hourly <b>${gbp(a.h)}</b> · Sleep-in <b>${gbp(a.s)}</b>${a.hol ? ` · Holiday <b>${gbp(a.hol)}</b>` : ""}<br>Total <b>${gbp(tot)}</b>`;
+      const tip = `<div class="t">${fmt(a.d, { weekday: "long", day: "numeric", month: "short" })}</div>${what}${a.hr ? ` · <b>${hTxt(a.hr)}</b>` : ""}${a.sl ? ` + ${a.sl} sleep-in${a.sl === 1 ? "" : "s"}` : ""}<br>Hourly <b>${gbp(a.h)}</b> · Sleep-in <b>${gbp(a.s)}</b>${a.hol ? ` · Holiday <b>${gbp(a.hol)}</b>` : ""}<br>Total <b>${gbp(tot)}</b>`;
       s += `<rect class="hit" x="${L + i * bw}" y="${T - 10}" width="${bw}" height="${ph + 44}" data-tip="${esc(tip)}"/>`;
     });
     $("#dow").innerHTML = s + "</svg>"; motion($("#dow"));
-    $("#dowHint").textContent = `${dm(mon)} – ${dm(days[6].d)}: ${gbp(sofar)} so far${sum > sofar ? `, ${gbp(sum)} with rostered shifts` : ""}.`;
+    $("#dowHint").textContent = `${dm(mon)} – ${dm(days[6].d)}: ${gbp(sofar)} and ${hTxt(hrsDone)} worked so far${slDone ? ` + ${slDone} sleep-in${slDone === 1 ? "" : "s"}` : ""}${sum > sofar ? `. With rostered shifts: ${gbp(sum)}, ${hTxt(hrsAll)}` : ""}.`;
   }
 
   function renderWaterfall(g, d, byKind, net) {
