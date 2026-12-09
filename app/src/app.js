@@ -1524,11 +1524,11 @@ import "./scene.js";
     const on = SUPPORT_ON; $("#sideSup").hidden = !on; $("#sideSupMini").hidden = !on; $("#supCard").hidden = !on; if (!on) return;
     const sp = spotted();
     $("#sideSupMiniTxt").textContent = sp.total >= 1 ? `${gbp0(sp.total)} spotted on your payslips` : "";
-    $("#sideSupHead").textContent = sp.total >= 1 ? `${gbp0(sp.total)} spotted on your payslips` : "Shiftbuck is free";
-    $("#sideSupTxt").textContent = sp.total >= 1 ? "Shiftbuck is free. People who use it keep it going." : "No adverts, no selling your data. People who use it keep it going.";
+    $("#sideSupHead").textContent = sp.total >= 1 ? `${gbp0(sp.total)} spotted on your payslips` : "No adverts, ever";
+    $("#sideSupTxt").textContent = sp.total >= 1 ? "No adverts, no selling your data. People who use it keep it going." : "No adverts, no selling your data. People who use it keep it going.";
     $("#supCardTxt").textContent = sp.total >= 1
-      ? `In the last year your logged shifts came to ${gbp(sp.total)} more than ${sp.n === 1 ? "a payslip" : `${sp.n} payslips`}. Shiftbuck is free, with no adverts and no selling your data. If it helps you, a one-off payment of any amount keeps it going.`
-      : "Shiftbuck is free, with no adverts and no selling your data. If it helps you, a one-off payment of any amount keeps it going.";
+      ? `In the last year your logged shifts came to ${gbp(sp.total)} more than ${sp.n === 1 ? "a payslip" : `${sp.n} payslips`}. Shiftbuck has no adverts and never sells your data. If it helps you, a one-off payment of any amount keeps it going.`
+      : "Shiftbuck has no adverts and never sells your data. If it helps you, a one-off payment of any amount keeps it going.";
   }
   const supDlg = $("#supDlg");
   function supportPrompt(kind, key) {
@@ -1603,7 +1603,7 @@ import "./scene.js";
       title: "Support Shiftbuck", prompt: false,
       fig: sp.total >= 1 ? gbp(sp.total) : "",
       kick: sp.total >= 1 ? "Spotted on your payslips in the last year" : "",
-      txt: "Shiftbuck is free, with no adverts and no selling your data. Pick an amount and pay with Apple Pay, Google Pay or a card, right here."
+      txt: "Shiftbuck has no adverts and never sells your data. Pick an amount and pay with Apple Pay, Google Pay or a card, right here."
     });
   }
   // end of a pay period: the last 3 days of this one, or the first 5 of the next, once at least 4 shifts are logged
