@@ -24,6 +24,7 @@ import { calc as calcCore, summarise as summariseCore, dayParts, dayView, byStar
 import { REST, hasDayHrs, worked, isNight, restDay as restDayCore, restNow, BACK_ON_TRACK_DAYS, overlapOf, spanOf } from "./core/restCheck.js";
 import { parseTaxCode, deductions } from "./core/tax.js";
 import { forecast as forecastCore, shiftKind } from "./core/forecast.js";
+import { parseCSV, parseICS, detectLayout, guessList, listShifts, gridInfo, gridShifts, codesIn, applyCodes, compareRota } from "./core/rota.js";
 import { HORIZON, addKey, repeatDates, fillRepeats, withoutRepeat, toCheck, describeDays } from "./core/repeat.js";
 import { holidaySummary, rolledUp, bankHolidaysIn, leaveYear, isAnnual, normalWeek, payEstimate, rotaHours, statusOf, kindOf } from "./core/holiday.js";
 import { resolveArea } from "./core/areas.js";
@@ -107,6 +108,8 @@ import "./scene.js";
   // Repeating shifts: the saved patterns, and the Repeat choice in the log form (edit = the pattern being changed)
   state.rota = { patterns: [] }; state.checkOff = new Set();
   const rp = { every: 0, days: new Set(), touched: false, edit: null };
+  // the rota being read (see "rota import" below); cleared whenever the person leaves that screen
+  const rt = { step: "pick", file: "", sheets: [], sheet: 0, rows: [], layout: "list", cols: null, info: null, who: "", codes: {}, codeKey: "", items: [], cmp: [], pick: new Set(), notes: null, from: "overview" };
 
   // ---------- periods & pay (logic lives in ./core/) ----------
   const periodFor = (d, k = 0) => periodForCore(d, k, state.cfg.periodStartDay);
@@ -619,7 +622,7 @@ import "./scene.js";
 
   // ---------- views ----------
   // Screens: Overview, Stats (five panes under pills), Holiday, Community, Settings (the gear) and Log shift (the + button).
-  const VIEWS = ["overview", "stats", "holiday", "community", "settings", "profile", "log"], PANES = ["earnings", "takehome", "spending", "forecast", "sheet"];
+  const VIEWS = ["overview", "stats", "holiday", "community", "settings", "profile", "log", "rota"], PANES = ["earnings", "takehome", "spending", "forecast", "sheet"];
   // saved from older versions of the app, when these were tabs of their own
   const LEGACY = { sheet: ["stats", "sheet"], money: ["stats", "takehome"], forecast: ["stats", "forecast"] };
   function setPane(name) {
@@ -662,6 +665,7 @@ import "./scene.js";
     if (LEGACY[view]) [view, pane] = LEGACY[view];
     if (view === "stats" && pane === "holiday") view = "holiday"; // Holiday used to be a Stats pane
     if (!VIEWS.includes(view)) view = "overview";
+    if (view !== "rota" && rt.file) rotaReset();
     if (view !== "log" && rp.edit) { state.editing = null; repeatReset(todayStr); }
     state.view = view;
     document.body.dataset.view = view; if (typeof cmFabSync === "function") cmFabSync();
@@ -946,7 +950,7 @@ import "./scene.js";
     const date = state.logDate, parts = partsOf(date), n = parts.length, s = state.isNew ? undefined : parts[state.slot];
     const day = date ? fmt(parse(date), { weekday: "long", day: "numeric", month: "long" }) : "";
     $("#fDate").value = date; $("#fNotes").value = state.logNotes || "";
-    $("#logTitle").textContent = s ? "Edit shift" : n ? "Add another shift" : "Log a shift";
+    $("#logTitle").textContent = s ? "Edit shift" : n ? "Add another shift" : "Log a shift"; $("#logRota").hidden = !!s;
     const note = !s && n ? `You already have ${n === 1 ? "a shift" : n + " shifts"} on ${day}. This one is saved alongside, so you can log work at two places on the same day.`
       : s && n > 1 ? `Shift ${state.slot + 1} of ${n} on ${day}. Your other ${n === 2 ? "shift stays as it is" : "shifts stay as they are"}.` : "";
     $("#editNote").hidden = !note; $("#editNote").textContent = note;
@@ -981,7 +985,7 @@ import "./scene.js";
     if (!hol) { shiftLabels(); return; }
     if (h) { $("#fDate").value = h.from; $("#fNotes").value = h.note || ""; }
     else { if (state.logNotes && $("#fNotes").value === state.logNotes) $("#fNotes").value = ""; }
-    $("#logTitle").textContent = h ? "Edit holiday" : "Book holiday";
+    $("#logTitle").textContent = h ? "Edit holiday" : "Book holiday"; $("#logRota").hidden = true;
     $("#saveBtn").textContent = h ? "Save changes" : "Save holiday";
     $("#delBtn").hidden = !h; $("#delConfirm").hidden = true; $("#formError").hidden = true;
     $("#editNote").hidden = !h;
@@ -1295,7 +1299,7 @@ import "./scene.js";
   });
 
   // Home: did last week's repeating shifts really happen? (a cancelled one would otherwise stay in the pay)
-  const checkKey = x => `${x.date}|${x.part.pattern}|${x.part.start || ""}`;
+  const checkKey = x => `${x.date}|${x.part.pattern || "rota"}|${x.part.start || ""}`;
   function renderCheck() {
     const items = state.loaded ? toCheck(state.raw, todayStr, partsOf) : [];
     $("#ovCheck").hidden = !items.length; if (!items.length) return;
@@ -1316,10 +1320,192 @@ import "./scene.js";
     $("#ovCheckSave").disabled = true;
     try {
       await writeDays(days);
-      if (gone.length) await addSkips(gone.map(x => ({ id: x.part.pattern, date: x.date })));
+      const skip = gone.filter(x => x.part.pattern); if (skip.length) await addSkips(skip.map(x => ({ id: x.part.pattern, date: x.date })));
       state.checkOff.clear(); toast(gone.length ? `${gone.length} shift${gone.length === 1 ? "" : "s"} removed from your pay` : "Thanks, all confirmed");
     } catch (e) { toast("That didn't save. Try again."); }
     finally { $("#ovCheckSave").disabled = false; }
+  });
+
+  // ---------- rota import (reading and comparing is in core/rota.js; the file never leaves this device) ----------
+  const colLetter = i => { let s = "", n = i; do { s = String.fromCharCode(65 + n % 26) + s; n = Math.floor(n / 26) - 1; } while (n >= 0); return s; };
+  const rtWindow = () => ({ from: addKey(todayStr, -90), to: addKey(todayStr, 365) });
+  function rtView() { $("#rtPick").hidden = rt.step !== "pick"; $("#rtSetup").hidden = rt.step !== "setup"; $("#rtCompare").hidden = rt.step !== "compare"; $("#rtErr").hidden = true; }
+  const rtError = m => { $("#rtErr").textContent = m; $("#rtErr").hidden = false; };
+  // forget the file: nothing from it stays in memory once the person leaves
+  function rotaReset() {
+    Object.assign(rt, { step: "pick", file: "", sheets: [], sheet: 0, rows: [], layout: "list", cols: null, info: null, who: "", codes: {}, items: [], cmp: [], pick: new Set(), notes: null, codeKey: "" });
+    $("#rtFile").value = ""; $("#rtCodeList").innerHTML = ""; $("#rtRows").innerHTML = ""; rtView();
+  }
+  function openRota() { const from = state.view; rotaReset(); if (from !== "rota") rt.from = from; show("rota"); }
+  $("#rtOpen").addEventListener("click", openRota);
+  $("#logRota").addEventListener("click", openRota);
+  $("#rtBack").addEventListener("click", () => show(rt.from || "overview"));
+  $("#rtChoose").addEventListener("click", () => $("#rtFile").click());
+  $("#rtOther").addEventListener("click", () => { rotaReset(); $("#rtFile").click(); });
+  $("#rtBack2").addEventListener("click", () => { rt.step = rt.rows.length ? "setup" : "pick"; if (!rt.rows.length) rotaReset(); rtView(); });
+
+  $("#rtFile").addEventListener("change", async () => {
+    const f = $("#rtFile").files[0]; if (!f) return;
+    rotaReset(); rt.file = f.name;
+    const ext = (f.name.split(".").pop() || "").toLowerCase();
+    if (["pdf", "png", "jpg", "jpeg", "heic", "webp", "gif"].includes(ext)) return rtError("Reading a photo or a PDF needs AI, and that isn't ready yet. For now, use a calendar, Excel or CSV file.");
+    if (ext === "xls") return rtError("Shiftbuck reads .xlsx files, not the older .xls. In Excel, choose Save As, then pick .xlsx or CSV.");
+    if (!["ics", "xlsx", "csv", "txt"].includes(ext)) return rtError("Choose a calendar (.ics), Excel (.xlsx) or CSV file.");
+    if (f.size > 5e6) return rtError("That file is over 5 MB. Save just the weeks you need and try again.");
+    try {
+      if (ext === "ics") {
+        const r = parseICS(await f.text(), rtWindow());
+        rt.notes = r.notes; rt.items = r.events.map(e => ({ date: e.date, start: e.start, end: e.end, place: e.place, title: e.title }));
+        if (!rt.items.length) return rtError(`No shifts with a start and finish time were found in that calendar.${r.notes.allDay ? ` ${r.notes.allDay} all-day event${r.notes.allDay === 1 ? " was" : "s were"} left out.` : ""}`);
+        return rtCompare();
+      }
+      if (ext === "xlsx") {
+        const { readXlsx } = await import("./vendor/read-excel-file.js");
+        rt.sheets = (await readXlsx(f)).map(s => ({ name: s.sheet, rows: s.data.slice(0, 3000).map(r => r.map(c => c == null ? "" : c)) })).filter(s => s.rows.length);
+      } else rt.sheets = [{ name: "", rows: parseCSV(await f.text()) }];
+      if (!rt.sheets.length || !rt.sheets[0].rows.length) return rtError("That file looks empty.");
+      rt.file = f.name; rtSheet(0);
+    } catch (e) { rtError("Shiftbuck couldn't read that file. Check it isn't password protected, or save it as CSV and try again."); }
+  });
+
+  function rtSheet(i) {
+    rt.sheet = i; rt.rows = rt.sheets[i].rows; rt.layout = detectLayout(rt.rows, todayStr);
+    rt.cols = guessList(rt.rows, todayStr); rt.info = gridInfo(rt.rows, todayStr); rt.who = ""; rt.codes = {}; rt.codeKey = "";
+    rt.step = "setup"; rtSetup();
+  }
+  const COLS = [["date", "Date"], ["start", "Start"], ["end", "Finish"], ["range", "Start and finish together"], ["who", "Name"], ["type", "Shift or code"], ["place", "Workplace"]];
+  function rtSetup() {
+    rtView();
+    $("#rtFileName").textContent = rt.file;
+    $("#rtSheetF").hidden = rt.sheets.length < 2;
+    $("#rtSheet").innerHTML = rt.sheets.map((s, i) => `<option value="${i}"${i === rt.sheet ? " selected" : ""}>${esc(s.name || "Sheet " + (i + 1))}</option>`).join("");
+    document.querySelectorAll("#rtLayout [data-lay]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lay === rt.layout)));
+    const list = rt.layout === "list", hr = rt.cols.headerRow, width = Math.max(0, ...rt.rows.slice(0, 40).map(r => r.length));
+    const label = i => { const h = String(rt.rows[hr]?.[i] ?? "").trim(), v = rt.rows.slice(hr + 1, hr + 8).map(r => r[i]).find(x => String(x ?? "").trim()); const t = String(h || (v instanceof Date ? "date" : v) || "").trim().slice(0, 22); return `${colLetter(i)}${t ? ": " + t : ""}`; };
+    $("#rtCols").hidden = !list;
+    $("#rtCols").innerHTML = list ? COLS.map(([k, name]) => `<div class="field"><label for="rtc-${k}">${name}</label><select id="rtc-${k}" data-col="${k}"><option value="-1">Not in this file</option>${Array.from({ length: width }, (_, i) => `<option value="${i}"${rt.cols.cols[k] === i ? " selected" : ""}>${esc(label(i))}</option>`).join("")}</select></div>`).join("") : "";
+    rtWho(); rtRecalc();
+  }
+  // who is the person: a name column in a list, or a row in a grid
+  function rtWho() {
+    let names = [], text = "Which one is you?";
+    if (rt.layout === "grid") { names = rt.info.people; text = "Which row is you?"; }
+    else if (rt.cols.cols.who >= 0) names = [...new Set(listShifts(rt.rows, rt.cols, todayStr).map(x => x.who).filter(Boolean))];
+    $("#rtWhoF").hidden = !names.length; $("#rtWhoL").textContent = text;
+    const me = String(state.cfg.name || "").trim().toLowerCase(), first = me.split(/\s+/)[0];
+    if (!names.includes(rt.who)) rt.who = names.length === 1 ? names[0] : me && names.find(n => n.toLowerCase() === me) || (first.length > 2 && names.filter(n => n.toLowerCase().includes(first)).length === 1 ? names.find(n => n.toLowerCase().includes(first)) : "") || "";
+    $("#rtWho").innerHTML = `<option value="">Choose…</option>` + names.map(n => `<option value="${esc(n)}"${n === rt.who ? " selected" : ""}>${esc(n)}</option>`).join("");
+  }
+  const CODE_WORDS = { e: "early", l: "late", n: "night", ld: "long day", d: "day", wn: "waking night", si: "sleep-in" };
+  function guessCode(code) {
+    const lc = code.toLowerCase(), want = CODE_WORDS[lc], i = logTypes().findIndex(t => t.name.toLowerCase() === lc || t.name.toLowerCase() === want);
+    return { sel: i >= 0 ? "t" + i : "", start: "", end: "" };
+  }
+  function rtCodeMap() {
+    const types = logTypes(), map = {};
+    for (const [code, c] of Object.entries(rt.codes)) {
+      if (c.sel === "off") map[code] = "off";
+      else if (/^t\d+$/.test(c.sel)) { const t = types[Number(c.sel.slice(1))]; if (t) map[code] = { start: t.start, end: t.end, type: t.name }; }
+      else if (c.sel === "custom" && c.start && c.end) map[code] = { start: c.start, end: c.end };
+    }
+    return map;
+  }
+  // everything chosen so far -> the shifts to compare
+  function rtRecalc() {
+    let list = [];
+    const askWho = !$("#rtWhoF").hidden;
+    if (!askWho || rt.who) {
+      if (rt.layout === "grid") list = gridShifts(rt.rows, rt.info, rt.who);
+      else { list = listShifts(rt.rows, rt.cols, todayStr); if (rt.cols.cols.who >= 0) list = list.filter(x => x.who === rt.who); }
+    }
+    const codes = codesIn(list), key = codes.map(c => c.code).join("|");
+    if (key !== rt.codeKey) {
+      rt.codeKey = key; const old = rt.codes; rt.codes = {}; codes.forEach(c => { rt.codes[c.code] = old[c.code] || guessCode(c.code); });
+      const types = logTypes();
+      $("#rtCodeList").innerHTML = codes.map(c => `<div class="rtcode" data-code="${esc(c.code)}"><b>${esc(c.code)}</b><small>${c.days} day${c.days === 1 ? "" : "s"}</small><select data-f="sel" aria-label="What ${esc(c.code)} means"><option value="">Choose…</option><option value="off">Not a shift (ignore)</option>${types.map((t, i) => `<option value="t${i}">${esc(t.name)} · ${esc(t.start)}–${esc(t.end)}</option>`).join("")}<option value="custom">Other times…</option></select><div class="rttimes" hidden><input type="time" data-f="start" aria-label="Starts"><span>to</span><input type="time" data-f="end" aria-label="Finishes"></div></div>`).join("");
+      $("#rtCodeList").querySelectorAll(".rtcode").forEach(el => { const c = rt.codes[el.dataset.code]; el.querySelector("[data-f=sel]").value = c.sel; el.querySelector(".rttimes").hidden = c.sel !== "custom"; });
+    }
+    $("#rtCodes").hidden = !codes.length;
+    const r = applyCodes(list, rtCodeMap()), win = rtWindow(), seen = new Set(), inside = [];
+    let outside = 0;
+    for (const x of r.shifts) { if (x.date < win.from || x.date > win.to) { outside++; continue; } const k = x.date + x.start + x.end; if (!seen.has(k)) { seen.add(k); inside.push(x); } }
+    rt.items = inside.sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
+    const f = $("#rtFound"), n = rt.items.length;
+    f.hidden = askWho && !rt.who;
+    f.textContent = !n ? (r.unmapped ? "Say what the codes mean above and your shifts will appear here." : "No shifts found yet. Check the columns above, or pick your name.")
+      : `Found ${n} shift${n === 1 ? "" : "s"}, from ${dShort(rt.items[0].date)} to ${dShort(rt.items[n - 1].date)}.${r.unmapped ? ` ${r.unmapped} day${r.unmapped === 1 ? "" : "s"} with a code you haven't explained ${r.unmapped === 1 ? "is" : "are"} left out.` : ""}${outside ? ` ${outside} more ${outside === 1 ? "is" : "are"} too far from today and left out.` : ""}`;
+    $("#rtNext").disabled = !n;
+  }
+  $("#rtSheet").addEventListener("change", () => rtSheet(Number($("#rtSheet").value)));
+  $("#rtLayout").addEventListener("click", e => { const b = e.target.closest("[data-lay]"); if (!b || b.dataset.lay === rt.layout) return; rt.layout = b.dataset.lay; rt.who = ""; rt.codes = {}; rt.codeKey = ""; rtSetup(); });
+  $("#rtCols").addEventListener("change", e => { const s = e.target.closest("[data-col]"); if (!s) return; rt.cols.cols[s.dataset.col] = Number(s.value); rt.codes = {}; rt.codeKey = ""; rtWho(); rtRecalc(); });
+  $("#rtWho").addEventListener("change", () => { rt.who = $("#rtWho").value; rtRecalc(); });
+  $("#rtCodeList").addEventListener("input", e => {
+    const f = e.target.closest("[data-f]"), row = e.target.closest("[data-code]"); if (!f || !row) return;
+    const c = rt.codes[row.dataset.code]; c[f.dataset.f] = f.value;
+    if (f.dataset.f === "sel") row.querySelector(".rttimes").hidden = f.value !== "custom";
+    rtRecalc();
+  });
+  $("#rtNext").addEventListener("click", rtCompare);
+
+  // what a rota shift becomes on the log: the matching shift type's break and pay, else just its times
+  function rtPart(x) {
+    const types = logTypes(), want = String(x.type || x.title || "").trim().toLowerCase();
+    const t = (want && types.find(t => t.name.toLowerCase() === want)) || types.find(t => t.paid !== "both" && t.start === x.start && t.end === x.end);
+    const sleep = !!t && t.paid === "sleep", place = String(x.place || "").trim().toLowerCase(), user = (state.cfg.serviceUsers || []).find(u => place && u.toLowerCase() === place);
+    const part = { date: x.date, type: t ? t.name : null, start: x.start, end: x.end, users: user ? [user] : [], sleepIn: sleep, dayHours: sleep ? null : spanHrs(x.start, x.end), breakHrs: sleep ? null : t ? Number(t.breakHrs) || 0 : 0,
+      rate: t && Number(t.rate) > 0 && Number(t.rate) !== Number(state.cfg.hourlyRate) ? Number(t.rate) : null, fare: Number(state.cfg.busFare) > 0 ? Number(state.cfg.busFare) : null, notes: "", fromRota: true };
+    if (x.date < todayStr) part.checked = true; // a day that has gone is the person's word, so the Monday check doesn't ask again
+    return part;
+  }
+  function rtCompare() {
+    const dates = rt.items.map(x => x.date);
+    rt.cmp = compareRota(rt.items, partsOf, { from: dates[0], to: dates[dates.length - 1] });
+    rt.pick = new Set(rt.cmp.flatMap((r, i) => r.kind === "new" ? (onHoliday(r.date) ? [] : [i]) : r.kind === "differs" ? [i] : []));
+    rt.step = "compare"; rtView(); rtRows();
+  }
+  const rtCount = k => rt.cmp.filter(r => r.kind === k).length;
+  function rtRows() {
+    const G = [["new", "New on your log"], ["differs", "Times are different"], ["missing", "On your log, not on the rota"], ["match", "Already on your log"]];
+    const n = Object.fromEntries(G.map(([k]) => [k, rtCount(k)]));
+    $("#rtSum").textContent = !(n.new || n.differs || n.missing) ? "Your log already matches this rota." : [n.new && `${n.new} new`, n.differs && `${n.differs} with different times`, n.missing && `${n.missing} not on the rota`, n.match && `${n.match} already match`].filter(Boolean).join(" · ");
+    $("#rtRows").innerHTML = G.map(([k, title]) => {
+      const rows = rt.cmp.map((r, i) => [r, i]).filter(([r]) => r.kind === k); if (!rows.length) return "";
+      return `<h3 class="rtgroup">${title}</h3>` + rows.map(([r, i]) => {
+        const p = r.rota ? rtPart(r.rota) : r.logged, time = x => x.start && x.end ? `${x.start}–${x.end}` : "no times", name = p.type || "Shift";
+        const sub = k === "differs" ? `Logged ${time(r.logged)}, rota ${time(r.rota)}` : k === "missing" ? `${r.logged.type || "Shift"} · ${time(r.logged)} · tick to remove it` : `${name} · ${time(p)}${k === "new" && onHoliday(r.date) ? " · you have holiday booked" : ""}`;
+        const body = `<span><b>${esc(dayName(r.date))}</b><small>${esc(sub)}</small></span><em class="num">${gbp(calc(p).total)}</em>`;
+        return k === "match" ? `<div class="rtrow static match">${body}</div>` : `<label class="rtrow"><input type="checkbox" data-i="${i}"${rt.pick.has(i) ? " checked" : ""}>${body}</label>`;
+      }).join("");
+    }).join("");
+    rtApplyLabel();
+  }
+  function rtApplyLabel() {
+    const c = { new: 0, differs: 0, missing: 0 }; rt.pick.forEach(i => { c[rt.cmp[i].kind]++; });
+    const bits = [c.new && `add ${c.new}`, c.differs && `change ${c.differs}`, c.missing && `remove ${c.missing}`].filter(Boolean), t = bits.join(", ").replace(/, ([^,]*)$/, " and $1");
+    $("#rtApply").textContent = bits.length ? t[0].toUpperCase() + t.slice(1) : "Nothing to change"; $("#rtApply").disabled = !bits.length;
+  }
+  $("#rtRows").addEventListener("change", e => { const c = e.target.closest("[data-i]"); if (!c) return; if (c.checked) rt.pick.add(Number(c.dataset.i)); else rt.pick.delete(Number(c.dataset.i)); rtApplyLabel(); });
+  $("#rtApply").addEventListener("click", async () => {
+    const days = new Map(), skips = [], n = { new: 0, differs: 0, missing: 0 };
+    const work = d => { if (!days.has(d)) days.set(d, partsOf(d).map(p => ({ ...p }))); return days.get(d); };
+    [...rt.pick].sort((a, b) => a - b).forEach(i => {
+      const r = rt.cmp[i], ps = work(r.date); n[r.kind]++;
+      if (r.kind === "new") ps.push(rtPart(r.rota));
+      else if (r.kind === "differs") {
+        const b = rtPart(r.rota), { pattern, checked, dayEnd, sleepStart, sleepEnd, wakingNight, wakeStart, wakeEnd, wakeHours, wakeRate, sleepRate, ...old } = ps[r.index];
+        if (pattern) skips.push({ id: pattern, date: r.date });
+        ps[r.index] = { ...old, type: b.type, start: b.start, end: b.end, dayHours: b.dayHours, breakHrs: b.breakHrs, sleepIn: b.sleepIn, fromRota: true, ...(b.checked ? { checked: true } : {}) };
+      } else { if (ps[r.index]?.pattern) skips.push({ id: ps[r.index].pattern, date: r.date }); ps[r.index] = null; }
+    });
+    for (const [d, ps] of days) days.set(d, ps.filter(Boolean));
+    $("#rtApply").disabled = true;
+    try {
+      await writeDays(days);
+      if (skips.length) await addSkips(skips).catch(() => { });
+      const said = [n.new && `${n.new} added`, n.differs && `${n.differs} changed`, n.missing && `${n.missing} removed`].filter(Boolean).join(", ");
+      toast(`Rota done · ${said}`); state.editing = null; rotaReset(); show("overview");
+    } catch (e) { rtError("Your log didn't save. Check your connection and try again."); $("#rtApply").disabled = false; }
   });
 
   // when the app opens, add the shifts each repeat now owes (8 weeks ahead)
