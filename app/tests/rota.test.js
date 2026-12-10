@@ -15,6 +15,9 @@ test("times in the shapes rotas use", () => {
     assert.equal(parseTime("8"), null);
     assert.equal(parseTime("25:00"), null);
     assert.equal(parseTime("nope"), null);
+    assert.equal(parseTime(new Date(Date.UTC(1899, 11, 30, 8, 30))), "08:30");
+    assert.equal(parseTime(0.5), "12:00");
+    assert.equal(parseTime(1.5), null);
 });
 
 test("ranges: several in one cell, and 8-4 means the afternoon", () => {

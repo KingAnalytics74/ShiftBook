@@ -242,7 +242,7 @@
       <div class="hello"><h2><span id="helloTxt">Hello</span> <span class="wave" aria-hidden="true">👋</span></h2><small id="helloSub">Here's how this pay period is going.</small></div>
       <div class="card checkcard" id="ovCheck" hidden>
         <h2>Did you work these?</h2>
-        <p class="hint">Your repeating shifts from before this week. Untick any you didn't work, and they come out of your pay.</p>
+        <p class="hint">Shifts from your repeats and your rota, from before this week. Untick any you didn't work, and they come out of your pay.</p>
         <div id="ovCheckList"></div>
         <div class="actions"><button type="button" class="btn" id="ovCheckSave">Yes, I worked them all</button></div>
       </div>
@@ -829,6 +829,11 @@
               <div class="actions setsave"><button class="btn" type="submit" id="setSave">Save changes</button><span class="hint setdirty" id="setDirty" hidden>You have changes that aren't saved yet.</span></div>
             </form>
           </div>
+          <div class="card" id="rtSetCard">
+            <h3>Your rota</h3>
+            <p class="hint">Upload the rota your employer gave you. Shiftbuck finds your shifts and compares them with your log.</p>
+            <div class="actions"><button type="button" class="btn secondary" id="rtOpen">Upload your rota</button></div>
+          </div>
           <div class="card" id="repCard">
             <h3>Your repeating shifts</h3>
             <p class="hint">Shiftbuck adds these to your log 8 weeks ahead.</p>
@@ -1008,10 +1013,58 @@
 
     
 
+    <!-- ROTA IMPORT -->
+    <section class="view" id="view-rota" hidden>
+      <div class="card rtcard">
+        <button type="button" class="linkback" id="rtBack">Back</button>
+        <h2>Add shifts from your rota</h2>
+        <p class="hint rtpriv">Your file is read on this device. Shiftbuck doesn't upload it or keep it. Only the shifts you choose to add are saved.</p>
+
+        <div id="rtPick">
+          <input type="file" id="rtFile" accept=".ics,.csv,.txt,.xlsx" hidden>
+          <div class="actions"><button type="button" class="btn" id="rtChoose">Choose your rota file</button></div>
+          <p class="hint">Calendar files (.ics), Excel (.xlsx) and CSV work. Your employer's rota can look any way it likes: Shiftbuck finds the columns and asks you about anything it can't tell.</p>
+          <div class="rtsoon">
+            <div><b>Photo or PDF of a paper rota</b> <span class="soonpill">Coming soon</span></div>
+            <small>Reading a photo or a scanned page needs AI. We'll add it later, and ask you before anything is sent.</small>
+          </div>
+        </div>
+
+        <div id="rtSetup" hidden>
+          <p class="rtfile"><b id="rtFileName"></b> <button type="button" class="linkbtn2" id="rtOther">Choose a different file</button></p>
+          <div class="field" id="rtSheetF" hidden><label for="rtSheet">Sheet</label><select id="rtSheet"></select></div>
+          <div class="field" id="rtLayoutF">
+            <span class="lbl">How is the rota laid out?</span>
+            <div class="seg" id="rtLayout" role="group" aria-label="Rota layout">
+              <button type="button" data-lay="list" aria-pressed="true">A row for each shift</button>
+              <button type="button" data-lay="grid" aria-pressed="false">A row for each person</button>
+            </div>
+          </div>
+          <div id="rtCols" class="rtcols"></div>
+          <div class="field" id="rtWhoF" hidden><label for="rtWho" id="rtWhoL">Which one is you?</label><select id="rtWho"></select></div>
+          <div id="rtCodes" hidden>
+            <h3>What do these mean?</h3>
+            <p class="hint">Your rota uses codes instead of times. Say what each one is. Pick a shift from your list, or set the times.</p>
+            <div id="rtCodeList"></div>
+          </div>
+          <p class="banner info" id="rtFound" hidden></p>
+          <div class="actions"><button type="button" class="btn" id="rtNext">Compare with my log</button></div>
+        </div>
+
+        <div id="rtCompare" hidden>
+          <p class="rtsum" id="rtSum"></p>
+          <div id="rtRows"></div>
+          <div class="actions"><button type="button" class="btn" id="rtApply">Add to my log</button><button type="button" class="btn secondary" id="rtBack2">Back</button></div>
+        </div>
+        <p class="banner bad" id="rtErr" role="alert" hidden></p>
+      </div>
+    </section>
+
     <!-- LOG -->
     <section class="view" id="view-log" hidden>
       <div class="card">
         <h2 id="logTitle">Log a shift</h2>
+        <button type="button" class="linkbtn2 rtlink" id="logRota">Have a rota file? Add shifts from it</button>
         <form id="logForm" novalidate>
           <div class="field">
             <span class="lbl">What are you adding?</span>

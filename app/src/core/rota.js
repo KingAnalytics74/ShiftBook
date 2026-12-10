@@ -11,6 +11,9 @@ const clean = v => (v == null ? "" : String(v)).replace(/\s+/g, " ").trim();
 // ---------- times ----------
 // one time: "08:00", "8.30", "0800", "8am", "4:30pm", "16h30". A bare hour ("8") only counts inside a range.
 export function parseTime(text, { bare = false } = {}) {
+    // spreadsheet times: a Date (the time of day, in UTC) or a fraction of a day
+    if (text instanceof Date) return isNaN(text) ? null : hhmm(text.getUTCHours(), text.getUTCMinutes());
+    if (typeof text === "number") { if (!(text >= 0 && text < 1)) return null; const m = Math.round(text * 1440) % 1440; return hhmm(Math.floor(m / 60), m % 60); }
     const s = clean(text).toLowerCase().replace(/\.$/, "");
     let m = s.match(/^(\d{1,2})(?:[:.h](\d{2}))?\s*(am|pm|a|p)?$/);
     if (!m) { m = s.match(/^(\d{2})(\d{2})$/); if (m) m = [s, m[1], m[2], undefined]; }
