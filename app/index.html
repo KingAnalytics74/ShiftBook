@@ -113,6 +113,7 @@
         <div class="label" id="periodLabel">Pay period<small>&nbsp;</small></div>
         <button class="arrow" id="next" aria-label="Next pay period">›</button>
       </div>
+      <div class="cofilter" id="coFilter" role="group" aria-label="Show pay for" hidden></div>
       <nav class="tabs" role="tablist">
         <button class="tab" role="tab" data-view="overview" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M4 11.5 12 4l8 7.5V20h-5.5v-5h-5v5H4z" />
@@ -557,7 +558,6 @@
     
       </div>
       <div class="pane" id="pane-sheet" role="tabpanel" aria-labelledby="pill-sheet" hidden>
-<div class="field" id="sheetEmpField" hidden style="max-width:320px;margin-bottom:10px"><label for="sheetEmp">Company <span class="hint">a timesheet for each company</span></label><select id="sheetEmp"></select><span class="hint" id="sheetEmpHint"></span></div>
 <div class="actions">
         <button class="btn secondary" id="csvBtn">Download CSV</button>
         <button class="btn secondary" id="copyBtn">Copy summary for manager</button>

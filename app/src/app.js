@@ -105,10 +105,17 @@ import "./scene.js";
   const state = { cfg: { ...DEFAULTS }, shifts: new Map(), raw: new Map(), slot: 0, loaded: false, offset: 0, view: "overview", db: null, mcp: null, downloads: null, canWrite: true, editing: null, form: { users: new Set(), sleep: false, type: null } };
 
   // ---------- periods & pay (logic lives in ./core/) ----------
-  const periodFor = (d, k = 0) => periodForCore(d, k, state.cfg.periodStartDay);
+  // The company filter (beside the pay period): "all", MAIN or another company's id. Home, Stats and the timesheet show
+  // only that company's shifts and use its pay month. Rest warnings and holiday always look at every shift.
+  state.coView = (() => { try { return localStorage.getItem("sb.co") || "all"; } catch (e) { return "all"; } })();
+  const coViewId = () => (state.coView !== "all" && hasOthers(state.cfg) && employerList(state.cfg).some(e => e.id === state.coView) ? state.coView : "all");
+  const coStartDay = () => { const id = coViewId(), co = id !== "all" && id !== MAIN ? employerOf({ employer: id }, state.cfg) : null; return co && Number(co.periodStartDay) ? Number(co.periodStartDay) : state.cfg.periodStartDay; };
+  const periodFor = (d, k = 0) => periodForCore(d, k, coStartDay());
+  const periodForMain = (d, k = 0) => periodForCore(d, k, state.cfg.periodStartDay);
   const curPeriod = () => periodFor(new Date(), state.offset);
   const calc = s => calcCore(s, state.cfg, todayStr);
-  const summarise = p => summariseCore(p, state.shifts, state.cfg, todayStr);
+  const viewShifts = () => (coViewId() === "all" ? state.shifts : shiftsFor(coViewId()));
+  const summarise = p => summariseCore(p, viewShifts(), state.cfg, todayStr);
   // Take-home for a pay period: one job uses the person's tax settings; with other employers each job is taxed on its own
   const periodDed = sm => (hasOthers(state.cfg) ? periodDeductions(sm.rows, state.cfg, state.money) : deductions(sm.t.gross, state.money));
   // The name of another employer for a shift, to show beside it ("" for the main job, or when there's only one job)
@@ -131,12 +138,24 @@ import "./scene.js";
     const p = curPeriod();
     const sm = summarise(p);
     $("#who").textContent = [state.cfg.name, state.cfg.role].filter(Boolean).join(" · ") || "Support Worker";
-    $("#periodLabel").innerHTML = `${fmt(p.start, { day: "numeric", month: "short" })} – ${fmt(p.end, { day: "numeric", month: "short", year: "numeric" })}<small>${state.offset === 0 ? "Current pay period" : state.offset < 0 ? Math.abs(state.offset) + " period" + (state.offset < -1 ? "s" : "") + " ago" : "Upcoming"}</small>`;
+    renderCoFilter();
+    $("#periodLabel").innerHTML = `${fmt(p.start, { day: "numeric", month: "short" })} – ${fmt(p.end, { day: "numeric", month: "short", year: "numeric" })}<small>${state.offset === 0 ? "Current pay period" : state.offset < 0 ? Math.abs(state.offset) + " period" + (state.offset < -1 ? "s" : "") + " ago" : "Upcoming"}${coViewId() !== "all" ? ` · ${esc(employerName(coViewId(), state.cfg))}` : ""}</small>`;
     renderOverview(p, sm); renderSheet(p, sm); renderMoney(p, sm); renderForecast(); renderRecent(sm); renderProfile(); renderHello(sm); renderHoliday();
     animNext = false; landTry(); landWatch();
   }
 
   // Profile: who you are, this pay period at a glance, and everything saved about you.
+  function renderCoFilter() {
+    const box = $("#coFilter"), on = hasOthers(state.cfg); box.hidden = !on; if (!on) return;
+    const cur = coViewId();
+    box.innerHTML = [{ id: "all", name: "All companies" }, ...employerList(state.cfg)].map(e => `<button type="button" data-cov="${esc(e.id)}" aria-pressed="${cur === e.id}">${esc(e.name)}</button>`).join("");
+  }
+  $("#coFilter").addEventListener("click", e => {
+    const b = e.target.closest("[data-cov]"); if (!b || b.dataset.cov === coViewId()) return;
+    state.coView = b.dataset.cov; try { localStorage.setItem("sb.co", state.coView); } catch (e2) { }
+    state.offset = 0; animSoon(); render();
+    track.event("company_filter", { view: b.dataset.cov === "all" ? "all" : b.dataset.cov === MAIN ? "main" : "other" });
+  });
   function renderProfile() {
     const c = state.cfg, name = (c.name || "").trim(), p0 = periodFor(new Date(), 0), t = summarise(p0).t;
     $("#pfAvatar").textContent = (name[0] || "S").toUpperCase();
@@ -266,7 +285,7 @@ import "./scene.js";
     $("#split").innerHTML = `<i style="width:${(t.worked / g) * 100}%;background:var(--day)"></i><i style="width:${(t.rostered / g) * 100}%;background:var(--amber)"></i>`;
     $("#splitLegend").innerHTML = `<span><span class="sw" style="background:var(--day)"></span>Earned so far <b>${gbp(t.worked)}</b></span><span><span class="sw" style="background:var(--amber)"></span>Still rostered <b>${gbp(t.rostered)}</b></span>`;
     const eff = t.net ? t.gross / t.net : 0;
-    const kp = [["Shifts", t.shifts, `${daysIn(p).length - t.shifts} days off`], ["Net hours", hrs(t.net), `${hrs(t.breaks)} hrs breaks`], ["Sleep-ins", t.sleepIns, gbp(t.sleep)], ["Effective £/hr", gbp(eff), `base ${gbp(state.cfg.hourlyRate)}`]];
+    const kp = [["Shifts", t.shifts, `${daysIn(p).length - t.shifts} days off`], ["Net hours", hrs(t.net), `${hrs(t.breaks)} hrs breaks`], ["Sleep-ins", t.sleepIns, gbp(t.sleep)], ["Effective £/hr", gbp(eff), `base ${gbp(coViewId() !== "all" ? usualRates({ employer: coViewId() }, state.cfg).rate : state.cfg.hourlyRate)}`]];
     $("#kpis").innerHTML = kp.map(([l, v, s]) => `<div class="kpi"><div class="eyebrow">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join("");
 
     // weekly chart: Monday to Sunday weeks, so each bar is what you've made by that Sunday. Holiday pay counts
@@ -543,7 +562,7 @@ import "./scene.js";
     const holD = holidayDays();
     const est = (() => { try { const s2 = holSummary(); return n => s2.mode === "rolledup" || !s2.pay.weeks ? 0 : payEstimate(n, s2.pay, state.cfg.hourlyRate).likely; } catch (e) { return () => 0; } })();
     const days = names.map((_, i) => {
-      const d = addDays(mon, i), key = ymd(d), s = state.shifts.get(key), c = s ? calc(s) : null, hd = holD.get(key);
+      const d = addDays(mon, i), key = ymd(d), s = viewShifts().get(key), c = s ? calc(s) : null, hd = holD.get(key);
       const hol = !s && hd && hd.status === "approved" && hd.hours ? est(hd.hours) || 0 : 0;
       return { d, key, h: c ? c.hourly : 0, s: c ? c.sleep : 0, hol, n: s ? dayParts(s).length : 0, fut: key > todayStr, today: key === todayStr };
     });
@@ -570,7 +589,7 @@ import "./scene.js";
 
   // By employer: each job's shifts, hours, pay and estimated take-home this pay period
   function renderEmp(p, sm) {
-    const on = hasOthers(state.cfg); $("#empCard").hidden = !on; if (!on) return;
+    const on = hasOthers(state.cfg) && coViewId() === "all"; $("#empCard").hidden = !on; if (!on) return;
     const d = periodDeductions(sm.rows, state.cfg, state.money), be = byEmployer(sm.rows, state.cfg);
     const job = id => d.jobs.find(j => j.id === id);
     $("#empHintPeriod").textContent = `${fmt(p.start, { day: "numeric", month: "short" })} – ${fmt(p.end, { day: "numeric", month: "short" })}.`;
@@ -616,25 +635,12 @@ import "./scene.js";
   }
 
   // which employer's timesheet is showing ("all" = every job); only offered when there are other employers
-  state.sheetEmp = "all";
-  const sheetSm = p => {
-    if (!hasOthers(state.cfg)) { state.sheetEmp = "all"; return summarise(p); }
-    if (state.sheetEmp !== "all" && !employerList(state.cfg).some(e => e.id === state.sheetEmp)) state.sheetEmp = "all";
-    if (state.sheetEmp === "all") return summarise(p);
-    const co = employerOf({ employer: state.sheetEmp }, state.cfg);
-    const pp = co && Number(co.periodStartDay) ? periodForCore(new Date(), state.offset, Number(co.periodStartDay)) : p;
-    const out = summariseCore(pp, shiftsFor(state.sheetEmp), state.cfg, todayStr); out.p = pp; return out;
-  };
-  $("#sheetEmp").addEventListener("change", e => { state.sheetEmp = e.target.value; render(); });
+  const sheetSm = p => { const sm = summarise(p); sm.p = p; return sm; };
   function renderSheet(p, smAll) {
-    const on = hasOthers(state.cfg);
-    $("#sheetEmpField").hidden = !on;
-    if (on) $("#sheetEmp").innerHTML = `<option value="all">All companies</option>` + employerList(state.cfg).map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join("");
-    const sm = on ? sheetSm(p) : smAll; if (on) $("#sheetEmp").value = state.sheetEmp;
-    $("#sheetEmpHint").textContent = on && sm.p ? `Its pay month: ${fmt(sm.p.start, { day: "numeric", month: "short" })} – ${fmt(sm.p.end, { day: "numeric", month: "short" })}` : "";
+    const sm = smAll;
     // holiday is booked with the main job, so another employer's timesheet leaves it out
-    const holOn = state.sheetEmp === "all" || state.sheetEmp === MAIN;
-    const er = state.sheetEmp === "all" ? usualRates({}, state.cfg) : usualRates({ employer: state.sheetEmp }, state.cfg);
+    const holOn = coViewId() === "all" || coViewId() === MAIN;
+    const er = coViewId() === "all" ? usualRates({}, state.cfg) : usualRates({ employer: coViewId() }, state.cfg);
     const t = sm.t;
     let h = `<thead><tr><th>Date</th><th>Day</th><th>Time</th><th>Workplace</th><th>Sleep-in</th><th>On shift</th><th>Unpaid break</th><th>Paid hrs</th><th>Hourly £</th><th>Sleep-in £</th><th>Total £</th><th>Status</th></tr></thead><tbody>`;
     const holD = holOn ? holidayDays() : new Map(); let holH = 0, holDays = 0;
@@ -666,8 +672,8 @@ import "./scene.js";
     });
     document.querySelectorAll("#sheet tfoot tr").forEach(tr => [...tr.children].forEach((td, i) => { if (i) td.dataset.l = heads[i + 3] || ""; }));
     $("#calc").innerHTML = `<div class="hbars">
-      <div class="preview"><span>${hrs(t.net)} net hrs${state.sheetEmp === "all" && hasOthers(state.cfg) ? "" : ` × ${gbp(er.rate)}`}</span><span class="num">${gbp(t.hourly)}</span></div>
-      <div class="preview"><span>${t.sleepIns} sleep-ins${state.sheetEmp === "all" && hasOthers(state.cfg) ? "" : ` × ${gbp(er.sleepRate)}`}</span><span class="num">${gbp(t.sleep)}</span></div>
+      <div class="preview"><span>${hrs(t.net)} net hrs${coViewId() === "all" && hasOthers(state.cfg) ? "" : ` × ${gbp(er.rate)}`}</span><span class="num">${gbp(t.hourly)}</span></div>
+      <div class="preview"><span>${t.sleepIns} sleep-ins${coViewId() === "all" && hasOthers(state.cfg) ? "" : ` × ${gbp(er.sleepRate)}`}</span><span class="num">${gbp(t.sleep)}</span></div>
       <div class="preview" style="background:var(--day-soft)"><b>Gross pay</b><span class="num">${gbp(t.gross)}</span></div>
       <div class="preview" style="background:transparent;border:1px dashed var(--line)"><span>Unpaid breaks: ${hrs(t.breaks)} hrs × ${gbp(er.rate)} <span class="hint">(not paid)</span></span><span class="num" style="color:var(--muted)">${gbp(t.breaks * er.rate)}</span></div>${t.fares ? `<div class="preview" style="background:transparent;border:1px dashed var(--line)"><span>Bus fares on ${t.fareShifts} shift${t.fareShifts === 1 ? "" : "s"} <span class="hint">(paid by you, not on the timesheet)</span></span><span class="num" style="color:var(--muted)">${gbp(t.fares)}</span></div>` : ""}</div>`;
   }
@@ -1242,16 +1248,16 @@ import "./scene.js";
 
   // ---------- timesheet actions ----------
   function csv() {
-    const p0 = curPeriod(), sm = sheetSm(p0), p = sm.p || p0, onlyEmp = hasOthers(state.cfg) && state.sheetEmp !== "all";
-    const er = onlyEmp ? usualRates({ employer: state.sheetEmp }, state.cfg) : usualRates({}, state.cfg);
+    const p0 = curPeriod(), sm = sheetSm(p0), p = sm.p || p0, onlyEmp = hasOthers(state.cfg) && coViewId() !== "all";
+    const er = onlyEmp ? usualRates({ employer: coViewId() }, state.cfg) : usualRates({}, state.cfg);
     // quote every text cell; Excel runs a cell starting with = + - or @ as a formula, so those get a leading '
     const q = v => { let t = String(v ?? ""); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
     const name = (state.cfg.name || "").trim();
     const head = [["Employee", q(name || "Not set")], ["Role", q(state.cfg.role || "")],
-    ...(hasOthers(state.cfg) ? [["Company", q(onlyEmp ? employerName(state.sheetEmp, state.cfg) : "All companies")]] : []),
+    ...(hasOthers(state.cfg) ? [["Company", q(onlyEmp ? employerName(coViewId(), state.cfg) : "All companies")]] : []),
     ["Pay period", `${ymd(p.start)} to ${ymd(p.end)}`], ["Hourly rate", er.rate], ["Sleep-in rate", er.sleepRate], []].map(r => r.join(","));
     const lines = [...head, ["Date", "Day", "Shift", "Start", "Finish", "Workplace", "Sleep-in", "Paid hours", "Break", "Net hours", "Hourly pay", "Sleep-in pay", "Total", "Notes"].join(",")];
-    const holD = !onlyEmp || state.sheetEmp === MAIN ? holidayDays() : new Map(); let holH = 0;
+    const holD = !onlyEmp || coViewId() === MAIN ? holidayDays() : new Map(); let holH = 0;
     sm.rows.forEach(r => { const s = r.s, c = r.c, hd = holD.get(r.key); if (hd) holH += hd.hours;
       if (hd && !s) { lines.push([r.key, fmt(r.date, { weekday: "short" }), "Holiday", "", "", hd.status === "pending" ? "Holiday (waiting for approval)" : "Holiday", "", "", "", hd.hours ? Math.round(hd.hours * 100) / 100 : "", "", "", "", hd.note ? q(hd.note) : ""].join(",")); return; }
       // one line for each shift on the day
@@ -1278,8 +1284,8 @@ import "./scene.js";
     try { await state.downloads.save({ filename: `Shiftbuck_backup_${todayStr}.json`, data: JSON.stringify(data, null, 2) }); } catch (e) { if (e?.code !== "cancelled") toast("The backup wasn't saved"); }
   };
   $("#copyBtn").onclick = async () => {
-    const p = curPeriod(), t = sheetSm(p).t, onlyEmp = hasOthers(state.cfg) && state.sheetEmp !== "all";
-    const txt = `Timesheet – ${state.cfg.name || ""} (${state.cfg.role})${onlyEmp ? ` · ${employerName(state.sheetEmp, state.cfg)}` : ""}\nPay period: ${fmt(p.start, { day: "numeric", month: "short" })} – ${fmt(p.end, { day: "numeric", month: "short", year: "numeric" })}\nShifts: ${t.shifts}\nNet hours: ${hrs(t.net)} × ${gbp(state.cfg.hourlyRate)} = ${gbp(t.hourly)}\nSleep-ins: ${t.sleepIns} × ${gbp(state.cfg.sleepInRate)} = ${gbp(t.sleep)}\nGross pay: ${gbp(t.gross)}`;
+    const p = curPeriod(), t = sheetSm(p).t, onlyEmp = hasOthers(state.cfg) && coViewId() !== "all";
+    const txt = `Timesheet – ${state.cfg.name || ""} (${state.cfg.role})${onlyEmp ? ` · ${employerName(coViewId(), state.cfg)}` : ""}\nPay period: ${fmt(p.start, { day: "numeric", month: "short" })} – ${fmt(p.end, { day: "numeric", month: "short", year: "numeric" })}\nShifts: ${t.shifts}\nNet hours: ${hrs(t.net)} × ${gbp(state.cfg.hourlyRate)} = ${gbp(t.hourly)}\nSleep-ins: ${t.sleepIns} × ${gbp(state.cfg.sleepInRate)} = ${gbp(t.sleep)}\nGross pay: ${gbp(t.gross)}`;
     try { await navigator.clipboard.writeText(txt); toast("Summary copied"); } catch (e) { toast("Copy isn't available here"); }
   };
 
@@ -1677,9 +1683,14 @@ import "./scene.js";
   const supSet = o => { try { localStorage.setItem("sb.support", JSON.stringify({ ...supGet(), ...o })); } catch (e) { } };
   const DAY = 864e5;
   // what a saved payslip's check found: more > 0 means the logged shifts came to more than the payslip
+  // a payslip is saved under its pay period's start date, plus "~<company id>" for a company other than the main job
+  const slipKey = p => { const id = coViewId(); return ymd(p.start) + (hasOthers(state.cfg) && id !== "all" && id !== MAIN ? "~" + id : ""); };
   function slipCheck(key) {
     const ps = state.payslips.get(key); if (!ps || !(ps.gross >= 0)) return null;
-    const p = periodFor(parse(key)), sm = summarise(p); if (!sm.t.shifts) return null;
+    const [day, co] = key.split("~"), job = co || MAIN, multi = hasOthers(state.cfg);
+    const e = co ? employerOf({ employer: co }, state.cfg) : null; if (co && !e) return null;
+    const p = periodForCore(parse(day), 0, e && Number(e.periodStartDay) ? Number(e.periodStartDay) : state.cfg.periodStartDay);
+    const sm = summariseCore(p, multi ? shiftsFor(job) : state.shifts, state.cfg, todayStr); if (!sm.t.shifts) return null;
     return { p, t: sm.t, more: sm.t.gross - ps.gross };
   }
   function spotted() {
@@ -1817,14 +1828,15 @@ import "./scene.js";
   state.payslips = new Map(); state.payEditing = null;
   const payCol = () => S.main().collection("payslips");
   function renderPayslip(p, sm) {
-    const key = ymd(p.start), ps = state.payslips.get(key), editing = state.payEditing === key;
+    const key = slipKey(p), ps = state.payslips.get(key), editing = state.payEditing === key;
     $("#payHint").textContent = `For work ${fmt(p.start, { day: "numeric", month: "short" })} – ${fmt(p.end, { day: "numeric", month: "short" })}`;
     $("#payForm").hidden = !editing; $("#payEdit").hidden = editing;
     $("#payEdit").textContent = ps ? "Edit this payslip" : "Add the payslip for this period";
     if (!ps) { $("#payBody").innerHTML = `<p class="hint" style="margin:0">No payslip saved for this period yet. When it arrives, add it here and Shiftbuck checks it against your logged shifts and its own tax maths.</p>`; return; }
     // with more than one employer, a payslip comes from one of them: this one is checked against the main job's shifts
-    const multi = hasOthers(state.cfg), mj = multi ? byEmployer(sm.rows, state.cfg)[MAIN] : null;
-    const app = multi ? (mj.shifts ? { hours: mj.net, gross: mj.gross, ...deductions(mj.gross, state.money) } : null)
+    const multi = hasOthers(state.cfg), job = coViewId() === "all" ? MAIN : coViewId(), mj = multi ? byEmployer(sm.rows, state.cfg)[job] : null;
+    const jobCo = job !== MAIN ? employerOf({ employer: job }, state.cfg) : null, jobMc = jobCo ? { ...state.money, taxCode: jobCo.taxCode || "BR", pensionPct: jobCo.pensionPct || 0 } : state.money;
+    const app = multi ? (mj && mj.shifts ? { hours: mj.net, gross: mj.gross, ...deductions(mj.gross, jobMc) } : null)
       : sm.t.shifts ? { hours: sm.t.net, gross: sm.t.gross, ...deductions(sm.t.gross, state.money) } : null;
     const hF = v => hrs(v) + " hrs";
     const row = (label, slip, est, f = gbp) => {
@@ -1837,13 +1849,13 @@ import "./scene.js";
     const counts = [ps.sleepIns != null ? row("Sleep-ins", ps.sleepIns, !multi && sm.t.shifts ? sm.t.sleepIns : null, nF) : "", ps.wakingNights != null ? row("Waking nights", ps.wakingNights, !multi && sm.t.shifts ? sm.t.wakingNights : null, nF) : ""].join("");
     const body = [row("Hours paid", ps.hours, app?.hours, hF), counts, row("Gross pay", ps.gross, app?.gross), row("Income tax", ps.tax, app?.tax), row("National Insurance", ps.ni, app?.ni), row("Pension", ps.pension, app?.pension), row("Net pay", ps.net, app?.net)].join("");
     // deductions re-worked on the payslip's own gross: proves the tax engine independently of hours
-    const own = deductions(ps.gross, state.money);
+    const own = deductions(ps.gross, jobMc);
     const checks = [["Income tax", ps.tax, own.tax], ["National Insurance", ps.ni, own.ni], ["Pension", ps.pension, own.pension]];
     const bad = checks.filter(([, a, b]) => Math.abs(a - b) >= 1);
     let notes = bad.length ? `<div class="banner warn">On this payslip's gross, Shiftbuck's ${bad.map(b => b[0].toLowerCase()).join(" and ")} ${bad.length > 1 ? "differ" : "differs"} from your payslip (${bad.map(([l, a, b]) => `${l}: payslip ${gbp(a)}, Shiftbuck ${gbp(b)}`).join("; ")}).${bad.some(b => b[0] === "Pension") && ps.gross > 520 ? ` Your payslip pension works out at ${Math.round((ps.pension / (Math.min(ps.gross, 4189) - 520)) * 1000) / 10}% of qualifying earnings, so set "Pension you pay" to that.` : ""}</div>`
       : `<div class="banner ok">✓ Shiftbuck's tax, NI and pension maths matches this payslip to within £1.</div>`;
     if (!app) notes += `<p class="hint" style="margin:8px 0 0">No shifts were logged in Shiftbuck for this period, so only the deductions are checked.</p>`;
-    if (multi) notes += `<p class="hint" style="margin:8px 0 0">This checks the payslip from ${esc(employerName(MAIN, state.cfg))}, your main job. Shifts for your other companies are left out.</p>`;
+    if (multi) notes += `<p class="hint" style="margin:8px 0 0">This checks the payslip from ${esc(employerName(job, state.cfg))}. ${job === MAIN ? "To check another company's payslip, pick it at the top, beside the pay period." : "Shifts for your other companies are left out."}</p>`;
     else if (Math.abs(ps.gross - app.gross) >= 1) {
       const more = app.gross - ps.gross;
       notes += `<div class="banner ${more > 0 ? "bad" : "warn"}" style="margin-top:8px">${more > 0 ? `Your logged shifts come to <b>${gbp(more)}</b> more than this payslip.` : `This payslip is <b>${gbp(-more)}</b> more than your logged shifts. A shift may be missing from Shiftbuck.`}${more > 0 && !(ps.sleepPay > 0) && sm.t.sleep > 0 ? ` The payslip shows no sleep-in pay, but you logged ${sm.t.sleepIns} sleep-ins worth ${gbp(sm.t.sleep)}. Ask payroll how sleep-ins are being paid.` : more > 0 ? " Check for hours that weren't paid." : ""}</div>`;
@@ -1853,7 +1865,7 @@ import "./scene.js";
     $("#payBody").innerHTML = `<div class="tablewrap" style="margin-bottom:10px"><table class="paytable">${head}<tbody>${body}</tbody></table></div>${notes}${ps.payDate ? `<p class="hint" style="margin:8px 0 0">Paid ${fmt(parse(ps.payDate), { day: "numeric", month: "long", year: "numeric" })}.</p>` : ""}`;
   }
   $("#payEdit").onclick = () => {
-    const key = state.moneyKey, ps = state.payslips.get(key) || {};
+    const key = state.payEditing || slipKey(curPeriod()), ps = state.payslips.get(key) || {};
     state.payEditing = key;
     $("#pDate").value = ps.payDate || ""; $("#pHours").value = ps.hours ?? ""; $("#pGross").value = ps.gross ?? ""; $("#pSleep").value = ps.sleepPay ?? 0;
     $("#pSleepN").value = ps.sleepIns ?? ""; $("#pWaking").value = ps.wakingNights ?? "";
@@ -2336,7 +2348,7 @@ import "./scene.js";
   // ---------- forecast ----------
   // Predicts the next 7 days from the last 8 weeks: how often each weekday was worked,
   // the most common shift type on that weekday, and the usual hours, break and workplaces.
-  const forecast = () => forecastCore(state.shifts, todayStr, calc);
+  const forecast = () => forecastCore(viewShifts(), todayStr, calc);
 
   function renderForecast() {
     const f = forecast(), f0 = d => fmt(d, { weekday: "short", day: "numeric", month: "short" });
@@ -2877,7 +2889,7 @@ import "./scene.js";
   const signed = n => `${n > 0 ? "+" : n < 0 ? "−" : ""}${hrs(Math.abs(n))}`;
   const dShort = k => fmt(parse(k), { day: "numeric", month: "short" });
   const ACCRUING = m => m === "irregular" || m === "partyear" || m === "rolledup";
-  const holSummary = () => holidaySummary({ shifts: state.shifts, holidays: state.holidays || new Map(), cfg: state.cfg, hol: holCfg(), todayStr, periodFor });
+  const holSummary = () => holidaySummary({ shifts: state.shifts, holidays: state.holidays || new Map(), cfg: state.cfg, hol: holCfg(), todayStr, periodFor: periodForMain });
   state.hlFilter = "upcoming"; state.hlLedgerAll = false;
 
   function renderHoliday() {

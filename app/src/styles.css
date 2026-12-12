@@ -1957,3 +1957,7 @@ html[data-motion="reduce"] .landchip,html[data-motion="reduce"] .hero.landing::a
 .cotabs button[aria-selected="true"]{background:var(--surface);box-shadow:0 1px 3px rgb(0 0 0 / .12)}
 .cotabs .coadd{color:var(--muted);border:1px dashed var(--line)}
 .corm{color:var(--bad, #b42318)}
+/* Company filter beside the pay period */
+.cofilter{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.cofilter button{flex:1 1 auto;border:1px solid color-mix(in srgb,currentColor 25%,transparent);background:transparent;color:inherit;border-radius:999px;padding:7px 12px;font-weight:600;font-size:13px;cursor:pointer;min-height:36px}
+.cofilter button[aria-pressed="true"]{background:var(--surface);color:var(--ink);border-color:var(--surface)}
