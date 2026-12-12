@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.googletagmanager.com; style-src 'self'; font-src 'self'; img-src 'self' data: https://www.googletagmanager.com https://*.google-analytics.com; connect-src https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="same-origin">
 <meta name="theme-color" content="#3E4095">
 <title>About Shiftbuck</title>
@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="/app/src/fonts.css">
 <link rel="stylesheet" href="/site/pages.css">
 <script src="/site/boot.js"></script>
+<script src="/site/consent.js" defer></script>
 <script src="/site/pages.js" defer></script>
 </head>
 <body class="about">
