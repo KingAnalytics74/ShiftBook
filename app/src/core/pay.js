@@ -43,15 +43,16 @@ export function dayView(raw) {
 // A shift for another employer (s.employer, see core/employers.js) uses that employer's usual rates.
 function empRates(s, cfg) {
     const e = s && s.employer && s.employer !== "main" && Array.isArray(cfg.employers) ? cfg.employers.find(x => x && x.id === s.employer) : null;
-    return { rate: e && Number(e.rate) > 0 ? Number(e.rate) : cfg.hourlyRate, sleep: e && Number(e.sleepRate) > 0 ? Number(e.sleepRate) : cfg.sleepInRate };
+    return { rate: e && Number(e.rate) > 0 ? Number(e.rate) : cfg.hourlyRate, sleep: e && Number(e.sleepRate) > 0 ? Number(e.sleepRate) : cfg.sleepInRate, wake: e && Number(e.wakeRate) > 0 ? Number(e.wakeRate) : null };
 }
 function calcOne(s, cfg) {
     const day = Number(s.dayHours) || 0, brk = Number(s.breakHrs) || 0;
     const dayNet = s.dayHours == null || s.dayHours === "" ? 0 : Math.max(0, day - brk);
     const usual = empRates(s, cfg);
-    const rate = Number(s.rate) > 0 ? Number(s.rate) : usual.rate;
+    // a shift that is itself a waking night is paid at the employer's waking-night rate, if it has one
+    const rate = Number(s.rate) > 0 ? Number(s.rate) : (usual.wake && /\bwaking\b/i.test(String(s.type || "")) ? usual.wake : usual.rate);
     // a waking night straight after the shift has its own hours and can have its own hourly rate
-    const wake = s.wakingNight ? Math.max(0, Number(s.wakeHours) || 0) : 0, wakeRate = Number(s.wakeRate) > 0 ? Number(s.wakeRate) : rate;
+    const wake = s.wakingNight ? Math.max(0, Number(s.wakeHours) || 0) : 0, wakeRate = Number(s.wakeRate) > 0 ? Number(s.wakeRate) : usual.wake || rate;
     const net = dayNet + wake;
     const hourly = dayNet * rate + wake * wakeRate;
     const sleep = s.sleepIn ? (Number(s.sleepRate) > 0 ? Number(s.sleepRate) : usual.sleep) : 0;

@@ -3,11 +3,14 @@ import { dayParts, calcPart } from "./pay.js";
 
 // ---- more than one employer ----
 // The main job is the person's usual rates (cfg.hourlyRate, cfg.sleepInRate) and their tax settings (money).
-// Any other employer is in cfg.employers: { id, name, rate, sleepRate, taxCode, pensionPct }.
+// Any other employer is in cfg.employers: { id, name, kind, rate, sleepRate, wakeRate, taxCode, pensionPct }.
+// kind is the work done there: care (sleep-ins and waking nights have their own pay), factory, security or other (paid by the hour).
 // A shift (or shift type) with `employer: "<id>"` belongs to that employer; no employer means the main job.
 // A second job is usually taxed on BR (20% on every pound), so that is the default tax code.
 export const MAIN = "main";
 export const MAX_EMPLOYERS = 5;
+export const KINDS = [{ id: "care", name: "Care or support" }, { id: "factory", name: "Factory or warehouse" }, { id: "security", name: "Security" }, { id: "other", name: "Other" }];
+export const isCareKind = k => !k || k === "care";
 
 export function others(cfg) {
     return (Array.isArray(cfg?.employers) ? cfg.employers : []).filter(e => e && e.id && e.id !== MAIN);
@@ -29,18 +32,22 @@ export function employerName(id, cfg) {
 // The usual rates for a shift: its employer's, or the main job's.
 export function usualRates(s, cfg) {
     const e = employerOf(s, cfg);
+    const rate = e && Number(e.rate) > 0 ? Number(e.rate) : Number(cfg?.hourlyRate) || 0;
     return {
-        rate: e && Number(e.rate) > 0 ? Number(e.rate) : Number(cfg?.hourlyRate) || 0,
-        sleepRate: e && Number(e.sleepRate) > 0 ? Number(e.sleepRate) : Number(cfg?.sleepInRate) || 0
+        rate,
+        sleepRate: e && Number(e.sleepRate) > 0 ? Number(e.sleepRate) : Number(cfg?.sleepInRate) || 0,
+        // a waking night is paid by the hour: the employer's waking-night rate, or its usual hourly rate
+        wakeRate: e && Number(e.wakeRate) > 0 ? Number(e.wakeRate) : rate
     };
 }
 // Tidy one employer from the settings form.
 export function cleanEmployer(e, i = 0) {
     const n = x => (Number(x) > 0 ? Math.round(Number(x) * 100) / 100 : null);
+    const kind = KINDS.some(k => k.id === e?.kind) ? e.kind : "care", care = isCareKind(kind);
     return {
         id: String(e?.id || "").trim() || "e" + Date.now().toString(36) + i,
         name: String(e?.name || "").replace(/\s+/g, " ").trim().slice(0, 40) || `Employer ${i + 2}`,
-        rate: n(e?.rate), sleepRate: n(e?.sleepRate),
+        kind, rate: n(e?.rate), sleepRate: care ? n(e?.sleepRate) : null, wakeRate: care ? n(e?.wakeRate) : null,
         taxCode: String(e?.taxCode || "BR").toUpperCase().replace(/\s+/g, "").slice(0, 10) || "BR",
         pensionPct: Math.max(0, Math.min(100, Number(e?.pensionPct) || 0))
     };

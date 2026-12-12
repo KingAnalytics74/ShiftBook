@@ -25,7 +25,7 @@ test("a shift for another employer is paid at that employer's rates", () => {
 
 test("a removed employer falls back to the main job", () => {
   assert.equal(employerOf({ employer: "gone" }, cfg), null);
-  assert.deepEqual(usualRates({ employer: "gone" }, cfg), { rate: 13, sleepRate: 40 });
+  assert.deepEqual(usualRates({ employer: "gone" }, cfg), { rate: 13, sleepRate: 40, wakeRate: 13 });
   assert.equal(calc({ date: "2026-12-01", employer: "gone", dayHours: 2, breakHrs: 0 }, cfg, "2026-12-31").total, 26);
 });
 
@@ -63,4 +63,17 @@ test("periodDeductions with only the main job equals the old single-job maths", 
   const sm = summarise(periodFor(new Date(2026, 11, 1), 0, 26), shifts, c, "2026-12-31");
   const d = periodDeductions(sm.rows, c, money), one = deductions(1300, money);
   assert.equal(Math.round(d.net * 100), Math.round(one.net * 100));
+});
+
+test("an employer's waking-night rate pays waking nights; factory and security work has no sleep-in pay", () => {
+  const c = { hourlyRate: 13, sleepInRate: 40, employers: [{ id: "w", name: "Care Co", kind: "care", rate: 12, wakeRate: 14, sleepRate: 45 }] };
+  // a waking night straight after a day shift
+  assert.equal(calc({ date: "2026-12-01", employer: "w", dayHours: 8, breakHrs: 0, wakingNight: true, wakeHours: 10 }, c, "2026-12-31").total, 8 * 12 + 10 * 14);
+  // a shift that is itself a waking night
+  assert.equal(calc({ date: "2026-12-01", employer: "w", type: "Waking night", dayHours: 10, breakHrs: 0 }, c, "2026-12-31").total, 140);
+  // no waking-night rate: the hourly rate
+  assert.equal(usualRates({ employer: "w" }, { ...c, employers: [{ id: "w", rate: 12 }] }).wakeRate, 12);
+  const f = cleanEmployer({ name: "Gate Security", kind: "security", rate: 12.6, sleepRate: 50, wakeRate: 14 });
+  assert.equal(f.kind, "security"); assert.equal(f.sleepRate, null); assert.equal(f.wakeRate, null);
+  assert.equal(cleanEmployer({ kind: "nonsense" }).kind, "care");
 });

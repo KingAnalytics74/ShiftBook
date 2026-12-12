@@ -23,7 +23,7 @@ import { periodFor as periodForCore, daysIn } from "./core/periods.js";
 import { calc as calcCore, summarise as summariseCore, dayParts, dayView, byStart } from "./core/pay.js";
 import { REST, hasDayHrs, worked, isNight, restDay as restDayCore, restNow, BACK_ON_TRACK_DAYS, overlapOf, spanOf } from "./core/restCheck.js";
 import { parseTaxCode, deductions } from "./core/tax.js";
-import { MAIN, MAX_EMPLOYERS, others as otherEmps, hasOthers, employerList, employerOf, employerId, employerName, usualRates, cleanEmployer, byEmployer, periodDeductions } from "./core/employers.js";
+import { MAIN, MAX_EMPLOYERS, KINDS, isCareKind, others as otherEmps, hasOthers, employerList, employerOf, employerId, employerName, usualRates, cleanEmployer, byEmployer, periodDeductions } from "./core/employers.js";
 import { forecast as forecastCore, shiftKind } from "./core/forecast.js";
 import { holidaySummary, rolledUp, bankHolidaysIn, leaveYear, isAnnual, normalWeek, payEstimate, rotaHours, statusOf, kindOf } from "./core/holiday.js";
 import { resolveArea } from "./core/areas.js";
@@ -793,7 +793,7 @@ import "./scene.js";
     $("#fRateLbl").textContent = /\bwaking\b/i.test(state.form.type || "") ? "Hourly rate for the waking night (£)" : "Hourly rate for this shift (£)";
     $("#fRate").closest(".field").hidden = sleepOnly;
     const dayRate = Number($("#fRate").value) > 0 ? Number($("#fRate").value) : formUsual().rate;
-    fillPay("#fWakeRate", dayRate);
+    fillPay("#fWakeRate", formUsual().wakeRate !== formUsual().rate ? formUsual().wakeRate : dayRate);
     const sleepPay = gbp(Number($("#fSleepRate").value) > 0 ? Number($("#fSleepRate").value) : formUsual().sleepRate);
     const dayNet = Math.max(0, (Number($("#fHours").value) || 0) - (Number($("#fBreak").value) || 0)), wh = Number($("#fWakeHours").value) || 0;
     const wr = Number($("#fWakeRate").value) > 0 ? Number($("#fWakeRate").value) : dayRate;
@@ -803,7 +803,7 @@ import "./scene.js";
   }
   // the employer picked in Log a shift (MAIN = the main job); its rates are the form's usual rates
   const formUsual = () => usualRates({ employer: state.form.emp }, state.cfg);
-  const usualRate = () => formUsual().rate > 0 ? String(formUsual().rate) : "";
+  const usualRate = () => { const u = formUsual(), r = /\bwaking\b/i.test(state.form.type || "") ? u.wakeRate : u.rate; return r > 0 ? String(r) : ""; };
   function renderEmpChips() {
     const on = hasOthers(state.cfg);
     $("#fEmpField").hidden = !on;
@@ -1293,23 +1293,33 @@ import "./scene.js";
   let empDraft = null;
   function renderEmpList() {
     if (!empDraft) empDraft = otherEmps(state.cfg).map(e => ({ ...e }));
-    $("#empList").innerHTML = empDraft.map((e, i) => `<div class="strow" data-i="${i}">
-      <label>Employer name<input type="text" data-k="name" maxlength="40" value="${esc(e.name || "")}" placeholder="e.g. Agency B"></label>
-      <label>Hourly rate £<input type="number" data-k="rate" min="0" step="0.01" inputmode="decimal" value="${e.rate ?? ""}"></label>
-      <label>Sleep-in £/night<input type="number" data-k="sleepRate" min="0" step="0.01" inputmode="decimal" value="${e.sleepRate ?? ""}" placeholder="None"></label>
-      <label>Tax code<input type="text" data-k="taxCode" maxlength="10" value="${esc(e.taxCode || "")}" placeholder="BR"></label>
-      <label>Pension %<input type="number" data-k="pensionPct" min="0" max="100" step="0.5" value="${e.pensionPct || ""}" placeholder="0"></label>
-      <button type="button" class="btn secondary strm" data-rm="${i}" aria-label="Remove ${esc(e.name || "this employer")}">Remove</button></div>`).join("");
+    $("#empList").innerHTML = empDraft.map((e, i) => { const care = isCareKind(e.kind);
+      return `<div class="empcard" data-i="${i}">
+      <div class="emphead"><span class="empnum" aria-hidden="true">${i + 2}</span>
+        <label class="empname"><span class="sr">Employer name</span><input type="text" data-k="name" maxlength="40" value="${esc(e.name || "")}" placeholder="Employer name, e.g. Agency B"></label>
+        <button type="button" class="emprm" data-rm="${i}" aria-label="Remove ${esc(e.name || "this employer")}">Remove</button></div>
+      <div class="empkind" role="radiogroup" aria-label="Kind of work at ${esc(e.name || "this employer")}">${KINDS.map(k => `<button type="button" role="radio" data-kind="${k.id}" aria-checked="${(e.kind || "care") === k.id}">${k.name}</button>`).join("")}</div>
+      <div class="empsec"><span class="empsect">Pay</span><div class="empgrid">
+        <label>Hourly rate<span class="pfx"><i>£</i><input type="number" data-k="rate" min="0" step="0.01" inputmode="decimal" value="${e.rate ?? ""}" placeholder="0.00"></span></label>
+        ${care ? `<label>Sleep-in<span class="pfx"><i>£</i><input type="number" data-k="sleepRate" min="0" step="0.01" inputmode="decimal" value="${e.sleepRate ?? ""}" placeholder="per night"></span></label>
+        <label>Waking night<span class="pfx"><i>£</i><input type="number" data-k="wakeRate" min="0" step="0.01" inputmode="decimal" value="${e.wakeRate ?? ""}" placeholder="per hour"></span><small>Blank = hourly rate</small></label>` : `<p class="hint empnote">Paid by the hour. Nights, weekends or overtime at a different rate? Give that shift type its own rate below.</p>`}
+      </div></div>
+      <div class="empsec"><span class="empsect">Tax and pension</span><div class="empgrid">
+        <label>Tax code<input type="text" data-k="taxCode" maxlength="10" value="${esc(e.taxCode || "")}" placeholder="BR"><small>On that job's payslip</small></label>
+        <label>Pension<span class="pfx sfx"><input type="number" data-k="pensionPct" min="0" max="100" step="0.5" value="${e.pensionPct || ""}" placeholder="0"><i>%</i></span></label>
+      </div></div></div>`; }).join("");
     $("#empAdd").hidden = empDraft.length >= MAX_EMPLOYERS;
     renderStList();
   }
-  $("#empList").addEventListener("input", e => { const row = e.target.closest(".strow"), k = e.target.dataset.k; if (row && k) { empDraft[Number(row.dataset.i)][k] = e.target.value; if (k === "name") renderStEmpOptions(); } });
+  $("#empList").addEventListener("input", e => { const row = e.target.closest(".empcard"), k = e.target.dataset.k; if (row && k) { empDraft[Number(row.dataset.i)][k] = e.target.value; if (k === "name") renderStEmpOptions(); } });
   $("#empList").addEventListener("click", e => {
+    const kb = e.target.closest("[data-kind]");
+    if (kb) { empDraft[Number(kb.closest(".empcard").dataset.i)].kind = kb.dataset.kind; setDirty(true); renderEmpList(); document.querySelector(`#empList .empcard[data-i="${kb.closest(".empcard").dataset.i}"] [data-kind="${kb.dataset.kind}"]`)?.focus(); return; }
     const b = e.target.closest("[data-rm]"); if (!b) return;
     const gone = empDraft.splice(Number(b.dataset.rm), 1)[0]; setDirty(true); renderEmpList();
     if (gone && gone.id) toast(`${gone.name || "That employer"} removed. Its shifts will count as your main job once you save.`);
   });
-  $("#empAdd").onclick = () => { empDraft.push(cleanEmployer({}, empDraft.length)); empDraft[empDraft.length - 1].name = ""; setDirty(true); renderEmpList(); const r = $("#empList").lastElementChild?.querySelector("input"); if (r) r.focus(); };
+  $("#empAdd").onclick = () => { empDraft.push({ ...cleanEmployer({ kind: $("#sWork").value === "other" ? "factory" : "care" }, empDraft.length), name: "", taxCode: "" }); setDirty(true); renderEmpList(); const r = $("#empList").lastElementChild?.querySelector("input"); if (r) r.focus(); };
   // the employer names in each shift type's Employer box follow what is typed above
   function renderStEmpOptions() { document.querySelectorAll("#stList select[data-k=employer]").forEach(sel => { const v = sel.value; sel.innerHTML = stEmpOpts(v); }); }
   const stEmpOpts = cur => [{ id: "", name: ($("#sMainEmp")?.value || "").trim() || "Main job" }, ...(empDraft || otherEmps(state.cfg)).filter(e => e.id)].map(e => `<option value="${esc(e.id)}"${(cur || "") === e.id ? " selected" : ""}>${esc(e.name || "New employer")}</option>`).join("");

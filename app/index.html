@@ -806,10 +806,15 @@
                   inputmode="decimal"></div>
               </fieldset>
               <fieldset class="setgrp">
-                <legend>Employers</legend><p class="hint setgrphint">Work for more than one company? Add each one with its own rates, and pick the employer when you log a shift. Your main job uses the rates above.</p>
-              <div class="field"><label for="sMainEmp">Main employer <span class="hint">optional · a name or nickname</span></label><input type="text" id="sMainEmp" maxlength="40" placeholder="Main job"></div>
+                <legend>Employers</legend><p class="hint setgrphint">Work for more than one company? Add each one with its own pay, then pick the employer when you log a shift.</p>
               <div class="field" style="grid-column:1/-1">
-              <div class="stlist" id="empList"></div>
+              <div class="empcard main">
+                <div class="emphead"><span class="empnum" aria-hidden="true">1</span>
+                  <label class="empname"><span class="sr">Main employer name</span><input type="text" id="sMainEmp" maxlength="40" placeholder="Main employer, e.g. your company's name"></label>
+                  <span class="emptag">Main job</span></div>
+                <p class="hint empnote">Paid at the rates in Pay above, and taxed on the tax code in Take-home.</p>
+              </div>
+              <div class="emplist" id="empList"></div>
               <div class="actions"><button type="button" class="btn secondary" id="empAdd">+ Add another employer</button></div>
               <span class="hint" id="empHint">A second job is usually taxed on BR: 20% of every pound, with no tax-free allowance. Check the tax code on that job's payslip.</span></div>
               </fieldset>

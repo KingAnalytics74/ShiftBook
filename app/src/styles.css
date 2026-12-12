@@ -1950,3 +1950,29 @@ html[data-motion="reduce"] .landchip,html[data-motion="reduce"] .hero.landing::a
 .emptbl th{font-size:12px;color:var(--muted);font-weight:600}
 .emptbl td.num,.emptbl th:not(:first-child){text-align:right}
 .emptbl tfoot td{font-weight:700;border-bottom:0}
+/* Employers in Settings: one card per company */
+.emplist{display:grid;gap:12px;margin:12px 0}
+.empcard{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--surface);display:grid;gap:12px}
+.empcard.main{background:color-mix(in srgb,var(--day-soft) 45%,var(--surface))}
+.emphead{display:flex;align-items:center;gap:10px}
+.empnum{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--surface);font-weight:700;font-size:13px}
+.empname{flex:1;min-width:0}
+.empname input{width:100%;font-weight:700;font-size:16px;min-height:44px}
+.emptag{flex:none;font-size:12px;font-weight:700;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:4px 10px;background:var(--surface)}
+.emprm{flex:none;border:0;background:none;color:var(--bad, #b42318);font-weight:600;cursor:pointer;padding:8px;border-radius:8px;min-height:40px}
+.emprm:hover{background:color-mix(in srgb,var(--bad, #b42318) 10%,transparent)}
+.empkind{display:flex;flex-wrap:wrap;gap:6px}
+.empkind button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:8px 14px;font-weight:600;cursor:pointer;min-height:40px;color:var(--ink)}
+.empkind button[aria-checked="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.empsec{display:grid;gap:6px}
+.empsect{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.empgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:start}
+.empgrid label{font-size:13px;font-weight:600;color:var(--muted);display:grid;gap:4px}
+.empgrid small{font-weight:400;font-size:12px;color:var(--muted)}
+.empgrid input{min-height:44px;width:100%}
+.empcard .pfx{position:relative;display:block}
+.empcard .pfx i{position:absolute;left:12px;top:50%;transform:translateY(-50%);font-style:normal;color:var(--muted);pointer-events:none}
+.empcard .pfx input{padding-left:26px}
+.empcard .pfx.sfx i{left:auto;right:12px}
+.empcard .pfx.sfx input{padding-left:12px;padding-right:28px}
+.empnote{margin:0;grid-column:1/-1}
