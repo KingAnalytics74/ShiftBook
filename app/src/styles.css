@@ -1950,3 +1950,10 @@ html[data-motion="reduce"] .landchip,html[data-motion="reduce"] .hero.landing::a
 .emptbl th{font-size:12px;color:var(--muted);font-weight:600}
 .emptbl td.num,.emptbl th:not(:first-child){text-align:right}
 .emptbl tfoot td{font-weight:700;border-bottom:0}
+/* Work and pay: a tab for each job */
+.cotabs{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;padding:4px;border-radius:14px;background:color-mix(in srgb,var(--day-soft) 55%,var(--surface));margin-bottom:6px}
+.cotabs button{border:0;background:transparent;border-radius:10px;padding:10px 16px;font-weight:700;cursor:pointer;min-height:44px;color:var(--ink)}
+.cotabs button small{font-weight:600;font-size:11px;color:var(--muted);margin-left:4px}
+.cotabs button[aria-selected="true"]{background:var(--surface);box-shadow:0 1px 3px rgb(0 0 0 / .12)}
+.cotabs .coadd{color:var(--muted);border:1px dashed var(--line)}
+.corm{color:var(--bad, #b42318)}
