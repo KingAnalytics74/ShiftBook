@@ -344,6 +344,12 @@
               pay</span><span><span class="sw" style="background:var(--night)"></span>Sleep-in pay</span><span><span class="sw" style="background:var(--good)"></span>Holiday pay</span></div>
         </div>
 </div>
+<div class="card" id="empCard" hidden>
+          <h2>By employer</h2>
+          <p class="hint" style="margin:-4px 0 8px" id="empHintPeriod">This pay period.</p>
+          <div class="tablewrap"><table class="emptbl" id="empTbl"></table></div>
+          <p class="hint" style="margin:8px 0 0">Each employer runs its own payroll, so tax and NI are worked out on each job's pay. Another job uses its own tax code (usually BR).</p>
+        </div>
 <div class="grid2">
 <div class="card" id="trendCard" hidden>
           <h2>Gross pay by period</h2>
@@ -551,6 +557,7 @@
     
       </div>
       <div class="pane" id="pane-sheet" role="tabpanel" aria-labelledby="pill-sheet" hidden>
+<div class="field" id="sheetEmpField" hidden style="max-width:320px;margin-bottom:10px"><label for="sheetEmp">Employer <span class="hint">a timesheet for each company</span></label><select id="sheetEmp"></select></div>
 <div class="actions">
         <button class="btn secondary" id="csvBtn">Download CSV</button>
         <button class="btn secondary" id="copyBtn">Copy summary for manager</button>
@@ -799,6 +806,14 @@
                   inputmode="decimal"></div>
               </fieldset>
               <fieldset class="setgrp">
+                <legend>Employers</legend><p class="hint setgrphint">Work for more than one company? Add each one with its own rates, and pick the employer when you log a shift. Your main job uses the rates above.</p>
+              <div class="field"><label for="sMainEmp">Main employer <span class="hint">optional · a name or nickname</span></label><input type="text" id="sMainEmp" maxlength="40" placeholder="Main job"></div>
+              <div class="field" style="grid-column:1/-1">
+              <div class="stlist" id="empList"></div>
+              <div class="actions"><button type="button" class="btn secondary" id="empAdd">+ Add another employer</button></div>
+              <span class="hint" id="empHint">A second job is usually taxed on BR: 20% of every pound, with no tax-free allowance. Check the tax code on that job's payslip.</span></div>
+              </fieldset>
+              <fieldset class="setgrp">
                 <legend>Your shifts</legend>
             <div class="field" style="grid-column:1/-1"><span class="hint">Each one becomes a button when you log a shift. Times past midnight are fine, for example 20:00 to 08:00.</span>
               <div class="stlist" id="stList"></div>
@@ -1031,6 +1046,10 @@
               <input type="text" id="fNewUser" placeholder="e.g. Site 1" aria-label="New workplace">
               <button type="button" class="btn secondary" id="addUserBtn">Add</button>
             </div>
+          </div>
+          <div class="field shiftonly" id="fEmpField" hidden>
+            <span class="lbl">Employer</span>
+            <div class="chips" id="fEmp" role="group" aria-label="Employer"></div>
           </div>
           <div class="field shiftonly">
             <span class="lbl lblrow">Shift type <button type="button" class="infobtn" id="fTypeInfoBtn" aria-expanded="false" aria-controls="fTypeInfo" aria-label="How shift types work"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.25" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="10" cy="6.2" r="1.15" fill="currentColor"/><path d="M10 9.2v5.1" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button></span>

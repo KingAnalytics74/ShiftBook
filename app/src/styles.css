@@ -1944,3 +1944,9 @@ html[data-motion="reduce"] .landchip,html[data-motion="reduce"] .hero.landing::a
 .hlsetlink{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap}
 .hlsetlink h2{margin-bottom:4px}
 .hlsetlink p{margin:0}
+/* By employer (Stats, when someone works for more than one company) */
+.emptbl{width:100%;border-collapse:collapse;font-size:14px}
+.emptbl th,.emptbl td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+.emptbl th{font-size:12px;color:var(--muted);font-weight:600}
+.emptbl td.num,.emptbl th:not(:first-child){text-align:right}
+.emptbl tfoot td{font-weight:700;border-bottom:0}
