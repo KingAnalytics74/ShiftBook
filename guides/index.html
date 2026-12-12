@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8"/>
 <meta content="width=device-width,initial-scale=1,viewport-fit=cover" name="viewport"/>
-<meta content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'" http-equiv="Content-Security-Policy"/>
+<meta content="default-src 'none'; script-src 'self' https://www.googletagmanager.com; style-src 'self'; font-src 'self'; img-src 'self' data: https://www.googletagmanager.com https://*.google-analytics.com; connect-src https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com; base-uri 'none'; form-action 'none'" http-equiv="Content-Security-Policy"/>
 <meta content="same-origin" name="referrer"/>
 <meta content="#3E4095" name="theme-color"/>
 <title>Guides for shift workers | Shiftbuck</title>
@@ -21,6 +21,7 @@
 <link href="/app/src/fonts.css" rel="stylesheet"/>
 <link href="/site/pages.css" rel="stylesheet"/>
 <script src="/site/boot.js"></script>
+<script src="/site/consent.js" defer></script>
 <script defer="" src="/site/pages.js"></script>
 </head>
 <body class="guides">

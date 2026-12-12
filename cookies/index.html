@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.googletagmanager.com; style-src 'self'; font-src 'self'; img-src 'self' data: https://www.googletagmanager.com https://*.google-analytics.com; connect-src https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="same-origin">
 <meta name="theme-color" content="#3E4095">
 <title>Cookies | Shiftbuck</title>
@@ -21,6 +21,7 @@
 <link rel="stylesheet" href="/app/src/fonts.css">
 <link rel="stylesheet" href="/site/pages.css">
 <script src="/site/boot.js"></script>
+<script src="/site/consent.js" defer></script>
 <script src="/site/pages.js" defer></script>
 </head>
 <body class="cookies">
@@ -53,6 +54,7 @@
 <h2>Google Analytics, only if you say yes</h2>
 <p>When you first visit, we ask whether we can count visits with Google Analytics. If you tap <strong>Accept</strong>, Google sets cookies that tell us how many people visit, which pages they open and which of our posts or ads brought them. In the app, it also counts which screens are used and when something is done, like logging a shift or checking a payslip, but never what's in it: no amounts, dates, times or names. If you tap <strong>No thanks</strong>, nothing is sent to Google.</p>
 <p>We never send Google your shifts, pay, payslips, messages, name, email or phone number, and Google's advertising features are turned off. Google processes this data under <a href="https://policies.google.com/privacy">its own privacy policy</a>.</p>
+<p>On this website (not inside the app), Google Analytics is loaded through <strong>Google Tag Manager</strong>, again only after you tap Accept. Your choice is the same on the website and in the app.</p>
 <h2>What's kept on your device</h2>
 <table class="tbl">
 <thead><tr><th scope="col">What</th><th scope="col">Why</th><th scope="col">Needs your OK?</th></tr></thead>
@@ -64,7 +66,7 @@
 </tbody>
 </table>
 <h2>Changing your choice</h2>
-<p>Use <strong>Cookie settings</strong> at the bottom of any screen in the app to turn Google Analytics on or off. You can also clear cookies in your browser settings.</p>
+<p>Use <strong>Cookie settings</strong> at the bottom of any page on this website, or any screen in the app, to turn Google Analytics on or off. You can also clear cookies in your browser settings.</p>
 <h2>Questions</h2>
 <p>Message the Shiftbuck team in the app, or see our <a href="/privacy/">privacy notice</a>.</p>
 </main>
