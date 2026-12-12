@@ -1038,6 +1038,12 @@
           </div>        <div class="field shiftonly" id="fEmpField" hidden>
             <span class="lbl">Company</span>
             <div class="chips" id="fEmp" role="group" aria-label="Company"></div>
+            <div class="row2" id="fAddCoRow" hidden>
+              <input type="text" id="fNewCo" maxlength="40" autocomplete="off" placeholder="Company name, e.g. Agency B" aria-label="New company name">
+              <input type="number" id="fNewCoRate" min="0" max="200" step="0.01" inputmode="decimal" placeholder="Hourly rate £" aria-label="Hourly rate at the new company">
+              <button type="button" class="btn secondary" id="fAddCoBtn">Add</button>
+            </div>
+            <p class="oberr" id="fCoErr" role="alert" hidden></p>
           </div>
         <div class="field shiftonly" id="fUsersField">
           <span class="lbl">Workplace <span class="hint">optional · never a person's name</span></span>
