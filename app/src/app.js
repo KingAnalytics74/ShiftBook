@@ -774,7 +774,7 @@ import "./scene.js";
   const curEmp = () => (state.form.emp && state.form.emp !== MAIN ? employerOf({ employer: state.form.emp }, state.cfg) : null);
   const empFare = () => Number((curEmp() || state.cfg).busFare) || 0;
   function logTypes() {
-    const own = curEmp() ? (curEmp().shiftTypes || []) : shiftTypes(), have = new Set(own.map(t => t.name.toLowerCase()));
+    const own = curEmp() && (curEmp().shiftTypes || []).length ? curEmp().shiftTypes : shiftTypes(), have = new Set(own.map(t => t.name.toLowerCase()));
     return [...own, ...FIXED_SHIFTS.filter(n => !have.has(n.toLowerCase())).map(n => ({ ...FIXED_TYPES[n] }))];
   }
   // Sleep-in on its own (picked as the shift, or an old shift with no paid hours) is paid a set amount, not by the hour.
@@ -811,13 +811,30 @@ import "./scene.js";
   // the employer picked in Log a shift (MAIN = the main job); its rates are the form's usual rates
   const formUsual = () => usualRates({ employer: state.form.emp }, state.cfg);
   const usualRate = () => formUsual().rate > 0 ? String(formUsual().rate) : "";
+  // Company buttons in Log a shift; "+ Add company" adds another company right here (its rate; the rest in Settings)
   function renderEmpChips() {
     const on = hasOthers(state.cfg);
-    $("#fEmpField").hidden = !on;
-    if (!on) { state.form.emp = MAIN; return; }
+    $("#fEmpField").hidden = false;
     if (state.form.emp !== MAIN && !employerOf({ employer: state.form.emp }, state.cfg)) state.form.emp = MAIN;
-    $("#fEmp").innerHTML = employerList(state.cfg).map(e => `<button type="button" class="chip" data-emp="${esc(e.id)}" aria-pressed="${(state.form.emp || MAIN) === e.id}">${esc(e.name)}</button>`).join("");
+    const add = otherEmps(state.cfg).length < MAX_EMPLOYERS ? `<button type="button" class="chip ghost" id="fAddCoToggle">+ Add company</button>` : "";
+    $("#fEmp").innerHTML = (on ? employerList(state.cfg).map(e => `<button type="button" class="chip" data-emp="${esc(e.id)}" aria-pressed="${(state.form.emp || MAIN) === e.id}">${esc(e.name)}</button>`).join("") : "") + add;
   }
+  async function addLogCompany() {
+    const name = $("#fNewCo").value.replace(/\s+/g, " ").trim().slice(0, 40), rate = Number($("#fNewCoRate").value), err = $("#fCoErr");
+    const say = t => { err.textContent = t; err.hidden = !t; };
+    if (!name) { say("Type the company name."); $("#fNewCo").focus(); return; }
+    if (employerList(state.cfg).some(e => e.name.toLowerCase() === name.toLowerCase())) { say(`${name} is already in your list.`); return; }
+    if (!(rate > 0) || rate > 200) { say("Type the hourly rate at this company."); $("#fNewCoRate").focus(); return; }
+    say("");
+    const co = cleanEmployer({ name, rate, kind: state.cfg.workType, periodStartDay: state.cfg.periodStartDay, busFare: state.cfg.busFare }, otherEmps(state.cfg).length);
+    const next = { ...state.cfg, employers: [...otherEmps(state.cfg), co] };
+    if (state.db) { try { await S.main().set(next); } catch (e) { say("The company didn't save. Try again."); return; } }
+    state.cfg = next; $("#fNewCo").value = ""; $("#fNewCoRate").value = ""; $("#fAddCoRow").hidden = true;
+    setEmp(co.id);
+    toast(`${name} added. Change its sleep-in rate, pay month and shifts in Settings, Work and pay.`);
+  }
+  $("#fAddCoBtn").addEventListener("click", addLogCompany);
+  ["#fNewCo", "#fNewCoRate"].forEach(id => $(id).addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); addLogCompany(); } }));
   // picking an employer moves the pay boxes to its rates, unless the person typed their own for this shift
   function setEmp(id) {
     const was = formUsual(), wasFare = empFare();
@@ -831,7 +848,10 @@ import "./scene.js";
     const sr = $("#fSleepRate"); if (sr.value === "" || Number(sr.value) === was.sleepRate) { sr.value = ""; sr.dataset.def = ""; }
     renderEmpChips(); sleepUI(); preview();
   }
-  $("#fEmp").addEventListener("click", e => { const b = e.target.closest("[data-emp]"); if (b) setEmp(b.dataset.emp); });
+  $("#fEmp").addEventListener("click", e => {
+    if (e.target.closest("#fAddCoToggle")) { $("#fAddCoRow").hidden = false; $("#fNewCo").focus(); return; }
+    const b = e.target.closest("[data-emp]"); if (b) setEmp(b.dataset.emp);
+  });
   function renderPresets() {
     $("#fPreset").innerHTML = logTypes().map((t, i) => `<button type="button" data-pre="${i}" aria-pressed="${state.form.type === t.name}">${esc(t.name)} · ${esc(t.start)}–${esc(t.end)}</button>`).join("");
   }
@@ -853,7 +873,7 @@ import "./scene.js";
   // add a new shift name right here; it joins the person's shift list (saved with Settings' list)
   $("#fAddType").addEventListener("click", () => { $("#fAddTypeRow").hidden = false; $("#fNewType").focus(); });
   async function addLogType() {
-    const co = curEmp(), base = co ? (co.shiftTypes || []) : shiftTypes();
+    const co = curEmp() && (curEmp().shiftTypes || []).length ? curEmp() : null, base = co ? co.shiftTypes : shiftTypes();
     const own = base.map(t => t.name).filter(n => !FIXED_SHIFTS.includes(n));
     const r = checkShiftName($("#fNewType").value, own), e = $("#fTypeErr");
     if (r.error) { e.textContent = r.error; e.hidden = false; return; }
