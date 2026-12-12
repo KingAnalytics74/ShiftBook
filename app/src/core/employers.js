@@ -3,7 +3,8 @@ import { dayParts, calcPart } from "./pay.js";
 
 // ---- more than one employer ----
 // The main job is the person's usual rates (cfg.hourlyRate, cfg.sleepInRate) and their tax settings (money).
-// Any other employer is in cfg.employers: { id, name, rate, sleepRate, taxCode, pensionPct }.
+// Any other employer is in cfg.employers, with the same settings as the main job: { id, name, role, kind, rate, sleepRate,
+// periodStartDay, busFare, shiftTypes, serviceUsers } plus its own taxCode and pensionPct.
 // A shift (or shift type) with `employer: "<id>"` belongs to that employer; no employer means the main job.
 // A second job is usually taxed on BR (20% on every pound), so that is the default tax code.
 export const MAIN = "main";
@@ -40,7 +41,10 @@ export function cleanEmployer(e, i = 0) {
     return {
         id: String(e?.id || "").trim() || "e" + Date.now().toString(36) + i,
         name: String(e?.name || "").replace(/\s+/g, " ").trim().slice(0, 40) || `Employer ${i + 2}`,
+        role: String(e?.role || "").trim().slice(0, 40), kind: e?.kind === "other" ? "other" : "care",
         rate: n(e?.rate), sleepRate: n(e?.sleepRate),
+        periodStartDay: Math.min(31, Math.max(1, Number(e?.periodStartDay) || 26)), busFare: n(e?.busFare) || 0,
+        shiftTypes: Array.isArray(e?.shiftTypes) ? e.shiftTypes : [], serviceUsers: Array.isArray(e?.serviceUsers) ? e.serviceUsers.map(String).filter(Boolean) : [],
         taxCode: String(e?.taxCode || "BR").toUpperCase().replace(/\s+/g, "").slice(0, 10) || "BR",
         pensionPct: Math.max(0, Math.min(100, Number(e?.pensionPct) || 0))
     };

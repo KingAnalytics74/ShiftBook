@@ -577,7 +577,7 @@ import "./scene.js";
     const rows = employerList(state.cfg).map(e => { const x = be[e.id], j = job(e.id);
       return `<tr><td>${esc(e.name)}</td><td class="num">${x.shifts}</td><td class="num">${hrs(x.net)}</td><td class="num">${gbp(x.gross)}</td><td class="num">${j ? gbp(j.tax + j.ni + j.pension + j.sl) : gbp(0)}</td><td class="num"><b>${j ? gbp(j.net) : gbp(0)}</b></td></tr>`; }).join("");
     const T = Object.values(be).reduce((a, x) => ({ shifts: a.shifts + x.shifts, net: a.net + x.net, gross: a.gross + x.gross }), { shifts: 0, net: 0, gross: 0 });
-    $("#empTbl").innerHTML = `<thead><tr><th>Employer</th><th>Shifts</th><th>Paid hrs</th><th>Gross</th><th>Tax, NI, pension</th><th>Take-home</th></tr></thead><tbody>${rows}</tbody>
+    $("#empTbl").innerHTML = `<thead><tr><th>Company</th><th>Shifts</th><th>Paid hrs</th><th>Gross</th><th>Tax, NI, pension</th><th>Take-home</th></tr></thead><tbody>${rows}</tbody>
       <tfoot><tr><td>Total</td><td class="num">${T.shifts}</td><td class="num">${hrs(T.net)}</td><td class="num">${gbp(T.gross)}</td><td class="num">${gbp(d.tax + d.ni + d.pension + d.sl)}</td><td class="num"><b>${gbp(d.net)}</b></td></tr></tfoot>`;
   }
   function renderWaterfall(g, d, byKind, net) {
@@ -620,14 +620,18 @@ import "./scene.js";
   const sheetSm = p => {
     if (!hasOthers(state.cfg)) { state.sheetEmp = "all"; return summarise(p); }
     if (state.sheetEmp !== "all" && !employerList(state.cfg).some(e => e.id === state.sheetEmp)) state.sheetEmp = "all";
-    return state.sheetEmp === "all" ? summarise(p) : summariseCore(p, shiftsFor(state.sheetEmp), state.cfg, todayStr);
+    if (state.sheetEmp === "all") return summarise(p);
+    const co = employerOf({ employer: state.sheetEmp }, state.cfg);
+    const pp = co && Number(co.periodStartDay) ? periodForCore(new Date(), state.offset, Number(co.periodStartDay)) : p;
+    const out = summariseCore(pp, shiftsFor(state.sheetEmp), state.cfg, todayStr); out.p = pp; return out;
   };
   $("#sheetEmp").addEventListener("change", e => { state.sheetEmp = e.target.value; render(); });
   function renderSheet(p, smAll) {
     const on = hasOthers(state.cfg);
     $("#sheetEmpField").hidden = !on;
-    if (on) $("#sheetEmp").innerHTML = `<option value="all">All employers</option>` + employerList(state.cfg).map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join("");
+    if (on) $("#sheetEmp").innerHTML = `<option value="all">All companies</option>` + employerList(state.cfg).map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join("");
     const sm = on ? sheetSm(p) : smAll; if (on) $("#sheetEmp").value = state.sheetEmp;
+    $("#sheetEmpHint").textContent = on && sm.p ? `Its pay month: ${fmt(sm.p.start, { day: "numeric", month: "short" })} – ${fmt(sm.p.end, { day: "numeric", month: "short" })}` : "";
     // holiday is booked with the main job, so another employer's timesheet leaves it out
     const holOn = state.sheetEmp === "all" || state.sheetEmp === MAIN;
     const er = state.sheetEmp === "all" ? usualRates({}, state.cfg) : usualRates({ employer: state.sheetEmp }, state.cfg);
@@ -754,7 +758,7 @@ import "./scene.js";
 
   // ---------- log form ----------
   function renderUserChips() {
-    const all = new Set([...(state.cfg.serviceUsers || []), ...state.form.users]);
+    const all = new Set([...((curEmp() || state.cfg).serviceUsers || []), ...state.form.users]);
     $("#fUsers").innerHTML = [...all].map(u => `<button type="button" class="chip" aria-pressed="${state.form.users.has(u)}" data-u="${esc(u)}">${esc(u)}</button>`).join("") + `<button type="button" class="chip ghost" id="addUserToggle">+ Add workplace</button>`;
   }
   $("#fUsers").addEventListener("click", e => {
@@ -766,8 +770,11 @@ import "./scene.js";
   $("#fNewUser").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("#addUserBtn").click(); } });
   // Log a shift offers the person's own shifts, and Waking night and Sleep-in are always there (as at sign-up).
   const FIXED_TYPES = { "Waking night": { name: "Waking night", paid: "hours", start: "20:00", end: "08:00", breakHrs: 0 }, "Sleep-in": { name: "Sleep-in", paid: "sleep", start: "20:00", end: "08:00", breakHrs: 0 } };
+  // the shift types of the company picked in Log a shift (the main job's, or another company's own list)
+  const curEmp = () => (state.form.emp && state.form.emp !== MAIN ? employerOf({ employer: state.form.emp }, state.cfg) : null);
+  const empFare = () => Number((curEmp() || state.cfg).busFare) || 0;
   function logTypes() {
-    const own = shiftTypes(), have = new Set(own.map(t => t.name.toLowerCase()));
+    const own = curEmp() ? (curEmp().shiftTypes || []) : shiftTypes(), have = new Set(own.map(t => t.name.toLowerCase()));
     return [...own, ...FIXED_SHIFTS.filter(n => !have.has(n.toLowerCase())).map(n => ({ ...FIXED_TYPES[n] }))];
   }
   // Sleep-in on its own (picked as the shift, or an old shift with no paid hours) is paid a set amount, not by the hour.
@@ -813,8 +820,12 @@ import "./scene.js";
   }
   // picking an employer moves the pay boxes to its rates, unless the person typed their own for this shift
   function setEmp(id) {
-    const was = formUsual();
+    const was = formUsual(), wasFare = empFare();
     state.form.emp = id || MAIN;
+    // each company has its own shift types, workplaces and bus fare
+    if (state.form.type && !logTypes().some(t => t.name === state.form.type)) state.form.type = null;
+    if (Number($("#fFare").value || 0) === wasFare) $("#fFare").value = empFare() || 0;
+    renderPresets(); renderUserChips(); fareUsualUI();
     const now = formUsual();
     if ($("#fRate").value === "" || Number($("#fRate").value) === was.rate) $("#fRate").value = now.rate > 0 ? String(now.rate) : "";
     const sr = $("#fSleepRate"); if (sr.value === "" || Number(sr.value) === was.sleepRate) { sr.value = ""; sr.dataset.def = ""; }
@@ -842,14 +853,15 @@ import "./scene.js";
   // add a new shift name right here; it joins the person's shift list (saved with Settings' list)
   $("#fAddType").addEventListener("click", () => { $("#fAddTypeRow").hidden = false; $("#fNewType").focus(); });
   async function addLogType() {
-    const own = shiftTypes().map(t => t.name).filter(n => !FIXED_SHIFTS.includes(n));
+    const co = curEmp(), base = co ? (co.shiftTypes || []) : shiftTypes();
+    const own = base.map(t => t.name).filter(n => !FIXED_SHIFTS.includes(n));
     const r = checkShiftName($("#fNewType").value, own), e = $("#fTypeErr");
     if (r.error) { e.textContent = r.error; e.hidden = false; return; }
     const st = $("#fStart").value, en = $("#fEnd").value, b = Number($("#fBreak").value) || 0;
     const t = { name: r.name, paid: "hours", start: st || "09:00", end: en || "17:00", hours: null, breakHrs: b, rate: null };
-    const list = [...shiftTypes().map(x => ({ ...x })), t];
+    const list = [...base.map(x => ({ ...x })), t];
     e.hidden = true; $("#fNewType").value = ""; $("#fAddTypeRow").hidden = true;
-    state.cfg = { ...state.cfg, shiftTypes: list };
+    state.cfg = co ? { ...state.cfg, employers: (state.cfg.employers || []).map(x => (x.id === co.id ? { ...x, shiftTypes: list } : x)) } : { ...state.cfg, shiftTypes: list };
     if (state.db) { try { await S.main().set({ ...state.cfg }); } catch (e2) { toast("The new shift didn't save to your list"); } }
     state.form.type = t.name; setSleep(false); renderPresets(); preview();
     toast(`${t.name} added to your shifts`);
@@ -932,7 +944,7 @@ import "./scene.js";
 
   // "Usual" fare button follows the bus fare saved in settings
   function fareUsualUI() {
-    const usual = Number(state.cfg.busFare) || 0;
+    const usual = empFare();
     $("#fFareUsual").hidden = !usual; $("#fFareUsual").textContent = `Usual · ${gbp(usual)}`;
   }
   function formShift() {
@@ -1002,7 +1014,7 @@ import "./scene.js";
     }
     $("#fRate").value = s?.rate ?? usualRate(); $("#fSleepRate").value = s?.sleepRate ?? "";
     $("#fNotes").value = s?.notes || "";
-    $("#fFare").value = s ? (s.fare ?? 0) : (Number(state.cfg.busFare) || 0);
+    $("#fFare").value = s ? (s.fare ?? 0) : empFare();
     fareUsualUI();
     setSleep(!!s?.sleepIn);
     state.logDate = date; state.logNotes = s?.notes || "";
@@ -1210,13 +1222,13 @@ import "./scene.js";
 
   // ---------- timesheet actions ----------
   function csv() {
-    const p = curPeriod(), sm = sheetSm(p), onlyEmp = hasOthers(state.cfg) && state.sheetEmp !== "all";
+    const p0 = curPeriod(), sm = sheetSm(p0), p = sm.p || p0, onlyEmp = hasOthers(state.cfg) && state.sheetEmp !== "all";
     const er = onlyEmp ? usualRates({ employer: state.sheetEmp }, state.cfg) : usualRates({}, state.cfg);
     // quote every text cell; Excel runs a cell starting with = + - or @ as a formula, so those get a leading '
     const q = v => { let t = String(v ?? ""); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
     const name = (state.cfg.name || "").trim();
     const head = [["Employee", q(name || "Not set")], ["Role", q(state.cfg.role || "")],
-    ...(hasOthers(state.cfg) ? [["Employer", q(onlyEmp ? employerName(state.sheetEmp, state.cfg) : "All employers")]] : []),
+    ...(hasOthers(state.cfg) ? [["Company", q(onlyEmp ? employerName(state.sheetEmp, state.cfg) : "All companies")]] : []),
     ["Pay period", `${ymd(p.start)} to ${ymd(p.end)}`], ["Hourly rate", er.rate], ["Sleep-in rate", er.sleepRate], []].map(r => r.join(","));
     const lines = [...head, ["Date", "Day", "Shift", "Start", "Finish", "Workplace", "Sleep-in", "Paid hours", "Break", "Net hours", "Hourly pay", "Sleep-in pay", "Total", "Notes"].join(",")];
     const holD = !onlyEmp || state.sheetEmp === MAIN ? holidayDays() : new Map(); let holH = 0;
@@ -1268,7 +1280,6 @@ import "./scene.js";
       ${t.paid === "both" ? `<label>Paid hours<input type="number" data-k="hours" min="0" max="24" step="0.25" value="${t.hours ?? ""}"></label>` : ""}
       ${t.paid !== "sleep" ? `<label>Unpaid break (hrs)<input type="number" data-k="breakHrs" min="0" max="8" step="0.25" value="${t.breakHrs ?? 0}"></label>` : ""}
       ${t.paid !== "sleep" ? `<label>Own rate £/hr<input type="number" data-k="rate" min="0" step="0.01" placeholder="Usual" value="${t.rate ?? ""}"></label>` : ""}
-      ${(empDraft || otherEmps(state.cfg)).length ? `<label>Employer<select data-k="employer">${stEmpOpts(t.employer)}</select></label>` : ""}
       <button type="button" class="btn secondary strm" data-rm="${i}" aria-label="Remove ${esc(t.name)}">Remove</button></div>`).join("") : `<p class="hint">No shift types yet. Add one below.</p>`;
     const have = new Set(stDraft.map(t => t.name.toLowerCase() + t.start + t.end));
     const lib = [...TYPE_LIB[$("#sWork").value || "care"], ...TYPE_LIB[$("#sWork").value === "other" ? "care" : "other"]];
@@ -1280,7 +1291,7 @@ import "./scene.js";
     stDraft[Number(row.dataset.i)][k] = e.target.value;
     if (k === "paid") renderStList();
   });
-  $("#stList").addEventListener("change", e => { if (e.target.dataset.k === "employer") { stDraft[Number(e.target.closest(".strow").dataset.i)].employer = e.target.value || undefined; return; } if (e.target.dataset.k === "paid") { stDraft[Number(e.target.closest(".strow").dataset.i)].paid = e.target.value; renderStList(); } });
+  $("#stList").addEventListener("change", e => { if (e.target.dataset.k === "paid") { stDraft[Number(e.target.closest(".strow").dataset.i)].paid = e.target.value; renderStList(); } });
   $("#stList").addEventListener("click", e => { const b = e.target.closest("[data-rm]"); if (!b) return; stDraft.splice(Number(b.dataset.rm), 1); renderStList(); });
   $("#stAdd").onclick = () => { stDraft.push({ name: "My shift", paid: "hours", start: "09:00", end: "17:00", breakHrs: 0.5 }); renderStList(); const r = $("#stList").lastElementChild?.querySelector("input"); if (r) r.focus(); };
   $("#stLib").addEventListener("click", e => {
@@ -1289,46 +1300,68 @@ import "./scene.js";
   });
   $("#sWork").addEventListener("change", renderStList);
 
-  // Employers in Settings: the main job is the rates above; others each have a name, rates, a tax code and pension %
-  let empDraft = null;
-  function renderEmpList() {
-    if (!empDraft) empDraft = otherEmps(state.cfg).map(e => ({ ...e }));
-    $("#empList").innerHTML = empDraft.map((e, i) => `<div class="strow" data-i="${i}">
-      <label>Employer name<input type="text" data-k="name" maxlength="40" value="${esc(e.name || "")}" placeholder="e.g. Agency B"></label>
-      <label>Hourly rate £<input type="number" data-k="rate" min="0" step="0.01" inputmode="decimal" value="${e.rate ?? ""}"></label>
-      <label>Sleep-in £/night<input type="number" data-k="sleepRate" min="0" step="0.01" inputmode="decimal" value="${e.sleepRate ?? ""}" placeholder="None"></label>
-      <label>Tax code<input type="text" data-k="taxCode" maxlength="10" value="${esc(e.taxCode || "")}" placeholder="BR"></label>
-      <label>Pension %<input type="number" data-k="pensionPct" min="0" max="100" step="0.5" value="${e.pensionPct || ""}" placeholder="0"></label>
-      <button type="button" class="btn secondary strm" data-rm="${i}" aria-label="Remove ${esc(e.name || "this employer")}">Remove</button></div>`).join("");
-    $("#empAdd").hidden = empDraft.length >= MAX_EMPLOYERS;
-    renderStList();
+  // ---------- Settings: one tab per job ----------
+  // Work and pay has a tab for the main job and one for each other company. Every tab has the same boxes (about the
+  // job, pay, shifts, workplaces); switching tabs keeps what was typed in a draft, and Save changes saves every tab.
+  let coDrafts = null, coTab = MAIN, coRmArmed = false;
+  const coIds = () => Object.keys(coDrafts || {});
+  function coFromCfg() {
+    const c = state.cfg, d = { [MAIN]: { coName: c.mainEmployer || "", personName: c.name || "", role: c.role || "", work: c.workType || "care", rate: c.hourlyRate, sleepRate: c.sleepInRate, periodStartDay: c.periodStartDay, busFare: c.busFare || "", shiftTypes: shiftTypes().map(t => ({ ...t })), serviceUsers: c.serviceUsers || [] } };
+    otherEmps(c).forEach(e => { d[e.id] = { coName: e.name || "", role: e.role || "", work: e.kind === "other" ? "other" : "care", rate: e.rate ?? "", sleepRate: e.sleepRate ?? "", periodStartDay: e.periodStartDay || c.periodStartDay, busFare: e.busFare || "", taxCode: e.taxCode || "", shiftTypes: (e.shiftTypes || []).map(t => ({ ...t })), serviceUsers: e.serviceUsers || [] }; });
+    return d;
   }
-  $("#empList").addEventListener("input", e => { const row = e.target.closest(".strow"), k = e.target.dataset.k; if (row && k) { empDraft[Number(row.dataset.i)][k] = e.target.value; if (k === "name") renderStEmpOptions(); } });
-  $("#empList").addEventListener("click", e => {
-    const b = e.target.closest("[data-rm]"); if (!b) return;
-    const gone = empDraft.splice(Number(b.dataset.rm), 1)[0]; setDirty(true); renderEmpList();
-    if (gone && gone.id) toast(`${gone.name || "That employer"} removed. Its shifts will count as your main job once you save.`);
+  function coRead() {
+    const d = coDrafts[coTab]; if (!d) return;
+    Object.assign(d, { coName: $("#sCoName").value, role: $("#sRole").value, work: $("#sWork").value, rate: $("#sRate").value, sleepRate: $("#sSleep").value, periodStartDay: $("#sStart").value, busFare: $("#sFare").value,
+      shiftTypes: stDraft || d.shiftTypes, serviceUsers: $("#sUsers").value.split(",").map(x => x.trim()).filter(Boolean) });
+    if (coTab === MAIN) d.personName = $("#sName").value; else d.taxCode = $("#sCoTax").value;
+  }
+  function coWrite() {
+    const d = coDrafts[coTab], main = coTab === MAIN;
+    $("#sCoName").value = d.coName || ""; $("#sRole").value = d.role || ""; $("#sWork").value = d.work || "care";
+    $("#sRate").value = d.rate ?? ""; $("#sSleep").value = d.sleepRate ?? ""; $("#sStart").value = d.periodStartDay ?? ""; $("#sFare").value = d.busFare || "";
+    $("#sUsers").value = (d.serviceUsers || []).join(", ");
+    if (main) $("#sName").value = d.personName || ""; else $("#sCoTax").value = d.taxCode || "";
+    $("#sNameField").hidden = !main; $("#sCoTaxField").hidden = main; $("#rnWrap").hidden = !main; $("#coRemoveRow").hidden = main;
+    $("#aboutLeg").textContent = main ? "About you" : "About this job";
+    $("#sCoNameLbl").textContent = main ? "Main company" : "Company name"; $("#sCoNameHint").textContent = main ? "optional · a name or nickname" : "a name or nickname";
+    $("#sCoName").placeholder = main ? "Main job" : "e.g. Agency B";
+    coRmArmed = false; $("#coRemove").textContent = "Remove this company";
+    stDraft = (d.shiftTypes || []).map(t => ({ ...t })); renderStList();
+  }
+  function renderCoTabs() {
+    const ids = coIds(), on = ids.length > 1;
+    const label = id => (coDrafts[id].coName || "").trim() || (id === MAIN ? "Main job" : `Company ${ids.indexOf(id) + 1}`);
+    $("#coTabs").innerHTML = ids.map(id => `<button type="button" role="tab" data-co="${esc(id)}" aria-selected="${id === coTab}">${esc(label(id))}${id === MAIN && on ? ' <small>Main</small>' : ""}</button>`).join("")
+      + (ids.length <= MAX_EMPLOYERS ? `<button type="button" class="coadd" id="coAdd">+ Add company</button>` : "");
+  }
+  function coSwitch(id) { coRead(); coTab = id; coWrite(); renderCoTabs(); $("#coTabs [aria-selected=true]")?.focus(); }
+  $("#coTabs").addEventListener("click", e => {
+    const t = e.target.closest("[data-co]"); if (t) { if (t.dataset.co !== coTab) coSwitch(t.dataset.co); return; }
+    if (e.target.closest("#coAdd")) {
+      coRead();
+      const id = "e" + Date.now().toString(36), m = coDrafts[MAIN];
+      coDrafts[id] = { coName: "", role: m.role, work: m.work, rate: "", sleepRate: "", periodStartDay: m.periodStartDay, busFare: "", taxCode: "", shiftTypes: [], serviceUsers: [] };
+      coTab = id; coWrite(); renderCoTabs(); setDirty(true); $("#sCoName").focus();
+    }
   });
-  $("#empAdd").onclick = () => { empDraft.push(cleanEmployer({}, empDraft.length)); empDraft[empDraft.length - 1].name = ""; setDirty(true); renderEmpList(); const r = $("#empList").lastElementChild?.querySelector("input"); if (r) r.focus(); };
-  // the employer names in each shift type's Employer box follow what is typed above
-  function renderStEmpOptions() { document.querySelectorAll("#stList select[data-k=employer]").forEach(sel => { const v = sel.value; sel.innerHTML = stEmpOpts(v); }); }
-  const stEmpOpts = cur => [{ id: "", name: ($("#sMainEmp")?.value || "").trim() || "Main job" }, ...(empDraft || otherEmps(state.cfg)).filter(e => e.id)].map(e => `<option value="${esc(e.id)}"${(cur || "") === e.id ? " selected" : ""}>${esc(e.name || "New employer")}</option>`).join("");
-  $("#sMainEmp").addEventListener("input", renderStEmpOptions);
+  $("#sCoName").addEventListener("input", () => { coDrafts[coTab].coName = $("#sCoName").value; renderCoTabs(); });
+  $("#coRemove").onclick = () => {
+    if (!coRmArmed) { coRmArmed = true; $("#coRemove").textContent = "Tap again to remove"; return; }
+    delete coDrafts[coTab]; coTab = MAIN; coWrite(); renderCoTabs(); setDirty(true); toast("Company removed. Save changes to keep this.");
+  };
 
   function fillSettings() {
     setDirty(false);
-    renderPresets();
+    renderEmpChips(); renderPresets();
     $("#sWork").value = state.cfg.workType || "care";
-    stDraft = null; empDraft = null; $("#sMainEmp").value = state.cfg.mainEmployer || ""; renderEmpList();
-    $("#sName").value = state.cfg.name || ""; $("#sRole").value = state.cfg.role || "";
-    $("#sRate").value = state.cfg.hourlyRate; $("#sSleep").value = state.cfg.sleepInRate;
-    $("#sStart").value = state.cfg.periodStartDay; $("#sUsers").value = (state.cfg.serviceUsers || []).join(", ");
+    coDrafts = coFromCfg(); if (!coDrafts[coTab]) coTab = MAIN; coWrite(); renderCoTabs();
+
     {
       const names = [...new Set([...(state.cfg.serviceUsers || []), ...[...state.shifts.values()].flatMap(s => s.users || [])])].sort((a, b) => a.localeCompare(b));
       const cur = $("#rnFrom").value; $("#rnFrom").innerHTML = names.length ? names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("") : `<option value="">No workplaces yet</option>`;
       if (names.includes(cur)) $("#rnFrom").value = cur;
     }
-    $("#sFare").value = state.cfg.busFare || "";
     fareUsualUI();
     // a new shift opened before settings loaded picks up the usual fare
     if (state.editing && !state.shifts.has(state.editing) && !(Number($("#fFare").value) > 0) && Number(state.cfg.busFare) > 0) { $("#fFare").value = state.cfg.busFare; preview(); }
@@ -1488,20 +1521,24 @@ import "./scene.js";
   const markDirty = e => { if (!e.target.closest("#rnFrom, #rnTo, #rnBtn, #rmBtn")) setDirty(true); };
   $("#setForm").addEventListener("input", markDirty);
   $("#setForm").addEventListener("change", markDirty);
-  $("#setForm").addEventListener("click", e => { if (e.target.closest("#stAdd, #stLib button, #stList button, #empAdd, #empList button")) setDirty(true); });
+  $("#setForm").addEventListener("click", e => { if (e.target.closest("#stAdd, #stLib button, #stList button")) setDirty(true); });
   $("#setForm").addEventListener("submit", async e => {
     e.preventDefault();
     if (!state.db) { toast("Settings can't be saved in this view"); return; }
-    const next = { name: $("#sName").value.trim(), role: $("#sRole").value.trim(), hourlyRate: Number($("#sRate").value) || 0, sleepInRate: Number($("#sSleep").value) || 0, periodStartDay: Math.min(31, Math.max(1, Number($("#sStart").value) || 1)), serviceUsers: $("#sUsers").value.split(",").map(x => x.trim()).filter(Boolean), busFare: Math.max(0, Math.round((Number($("#sFare").value) || 0) * 100) / 100),
-      workType: $("#sWork").value || "care", mainEmployer: $("#sMainEmp").value.replace(/\s+/g, " ").trim().slice(0, 40),
-      employers: (empDraft || otherEmps(state.cfg)).slice(0, MAX_EMPLOYERS).map(cleanEmployer) };
-    // a shift type tied to an employer that was removed goes back to the main job
-    const empIds = new Set(next.employers.map(e => e.id));
-    next.shiftTypes = (stDraft || shiftTypes()).map(stClean).map(t => (t.employer && !empIds.has(t.employer) ? (({ employer, ...x }) => x)(t) : t));
-    const noName = (empDraft || []).find(e => !String(e.name || "").trim());
-    if (noName) { toast("Give each employer a name, or remove the empty one"); return; }
-    const bad = next.shiftTypes.find(t => t.paid === "both" && !(t.hours > 0)) || next.shiftTypes.find(t => t.paid !== "sleep" && t.breakHrs >= (typeHours(t) || 0));
-    if (bad) { toast(`Check the hours and break for "${bad.name}"`); return; }
+    coRead();
+    const num = (v, d = 0) => Math.max(0, Math.round((Number(v) || 0) * 100) / 100) || d;
+    const m = coDrafts[MAIN];
+    const next = { name: String(m.personName || "").trim(), role: String(m.role || "").trim(), hourlyRate: Number(m.rate) || 0, sleepInRate: Number(m.sleepRate) || 0, periodStartDay: Math.min(31, Math.max(1, Number(m.periodStartDay) || 1)), serviceUsers: m.serviceUsers || [], busFare: num(m.busFare),
+      workType: m.work || "care", mainEmployer: String(m.coName || "").replace(/\s+/g, " ").trim().slice(0, 40), shiftTypes: (m.shiftTypes || []).map(stClean) };
+    const cos = coIds().filter(id => id !== MAIN).map(id => ({ id, ...coDrafts[id] }));
+    const noName = cos.find(c => !String(c.coName || "").trim());
+    if (noName) { coSwitch(noName.id); toast("Give this company a name, or remove it"); $("#sCoName").focus(); return; }
+    next.employers = cos.slice(0, MAX_EMPLOYERS).map((c, i) => cleanEmployer({ id: c.id, name: c.coName, role: c.role, kind: c.work, rate: c.rate, sleepRate: c.sleepRate, periodStartDay: c.periodStartDay, busFare: c.busFare, taxCode: c.taxCode, shiftTypes: (c.shiftTypes || []).map(stClean), serviceUsers: c.serviceUsers }, i));
+    for (const c of [{ id: MAIN, shiftTypes: next.shiftTypes }, ...next.employers]) {
+      const badT = c.shiftTypes.find(t => t.paid === "both" && !(t.hours > 0)) || c.shiftTypes.find(t => t.paid !== "sleep" && t.breakHrs >= (typeHours(t) || 0));
+      if (badT) { if (c.id !== coTab) coSwitch(c.id); toast(`Check the hours and break for "${badT.name}"`); return; }
+    }
+
     try { await S.main().set({ ...state.cfg, ...next }); setDirty(false); toast("Changes saved"); } catch (e2) { toast("Your changes didn't save. Try again."); }
   });
 
@@ -1786,7 +1823,7 @@ import "./scene.js";
     let notes = bad.length ? `<div class="banner warn">On this payslip's gross, Shiftbuck's ${bad.map(b => b[0].toLowerCase()).join(" and ")} ${bad.length > 1 ? "differ" : "differs"} from your payslip (${bad.map(([l, a, b]) => `${l}: payslip ${gbp(a)}, Shiftbuck ${gbp(b)}`).join("; ")}).${bad.some(b => b[0] === "Pension") && ps.gross > 520 ? ` Your payslip pension works out at ${Math.round((ps.pension / (Math.min(ps.gross, 4189) - 520)) * 1000) / 10}% of qualifying earnings, so set "Pension you pay" to that.` : ""}</div>`
       : `<div class="banner ok">✓ Shiftbuck's tax, NI and pension maths matches this payslip to within £1.</div>`;
     if (!app) notes += `<p class="hint" style="margin:8px 0 0">No shifts were logged in Shiftbuck for this period, so only the deductions are checked.</p>`;
-    if (multi) notes += `<p class="hint" style="margin:8px 0 0">This checks the payslip from ${esc(employerName(MAIN, state.cfg))}, your main job. Shifts for your other employers are left out.</p>`;
+    if (multi) notes += `<p class="hint" style="margin:8px 0 0">This checks the payslip from ${esc(employerName(MAIN, state.cfg))}, your main job. Shifts for your other companies are left out.</p>`;
     else if (Math.abs(ps.gross - app.gross) >= 1) {
       const more = app.gross - ps.gross;
       notes += `<div class="banner ${more > 0 ? "bad" : "warn"}" style="margin-top:8px">${more > 0 ? `Your logged shifts come to <b>${gbp(more)}</b> more than this payslip.` : `This payslip is <b>${gbp(-more)}</b> more than your logged shifts. A shift may be missing from Shiftbuck.`}${more > 0 && !(ps.sleepPay > 0) && sm.t.sleep > 0 ? ` The payslip shows no sleep-in pay, but you logged ${sm.t.sleepIns} sleep-ins worth ${gbp(sm.t.sleep)}. Ask payroll how sleep-ins are being paid.` : more > 0 ? " Check for hours that weren't paid." : ""}</div>`;
