@@ -13,6 +13,15 @@ test("shiftKind labels", () => {
 test("no history gives an empty forecast", () => {
     assert.deepEqual(forecast(new Map(), "2026-10-31", calcFn), { days: [], basis: 0, weeks: 0 });
 });
+test("no history but shifts on the rota: those days show, nothing is guessed", () => {
+    const m = new Map([["2026-11-02", { date: "2026-11-02", dayHours: 8, breakHrs: 0 }]]);
+    const f = forecast(m, "2026-10-31", calcFn);
+    assert.equal(f.days.length, 7);
+    assert.equal(f.basis, 0);
+    assert.equal(f.days.filter(x => x.existing).length, 1);
+    assert.ok(f.days.every(x => x.guess === null));
+    assert.equal(f.days.find(x => x.existing).pay, calcFn(m.get("2026-11-02")).total);
+});
 test("a weekly pattern is predicted for the same weekday", () => {
     const today = "2026-10-31";
     const m = new Map();

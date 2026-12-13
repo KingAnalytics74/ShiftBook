@@ -353,6 +353,9 @@ body::before{background:var(--brand)!important}
 .fcpill.likely{background:var(--day-soft);color:var(--ink)} .fcpill.maybe{background:var(--night-soft);color:var(--night-ink)} .fcpill.off{background:var(--sunk);color:var(--muted)} .fcpill.onrota{background:var(--good-soft);color:var(--good)}
 .fcpay{display:flex;flex-direction:column;align-items:flex-end;gap:6px;font-weight:600}
 .fcadd{padding:6px 10px!important;font-size:12.5px!important}
+.fcpay>span{display:flex;flex-direction:column;align-items:flex-end}
+.fcpay.notcounted>span{color:var(--muted);font-weight:500}
+.fcnc{font-family:var(--f-body);font-size:11.5px;font-weight:600;color:var(--muted)}
 .card:has(#fcList){--accent:var(--day)}
 .card:has(#fcRestText){--accent:var(--bad)}
 @media (max-width:440px){.fcday{grid-template-columns:48px 1fr}.fcpay{grid-column:2;flex-direction:row;justify-content:space-between;align-items:center}}

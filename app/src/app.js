@@ -2361,23 +2361,28 @@ import "./scene.js";
       $("#fcList").innerHTML = ""; $("#fcBasis").textContent = ""; $("#fcRestText").textContent = ""; $("#fcRestPill").textContent = "";
       $("#ovNextPay").textContent = "–"; $("#ovNextPill").textContent = ""; $("#ovNextText").textContent = "Log a few weeks of shifts and Shiftbuck will predict your next week."; return;
     }
-    const likely = f.days.filter(x => x.existing || x.p >= 0.5);
-    const expected = f.days.reduce((a, x) => a + (x.existing ? x.pay : x.p * x.pay), 0), ifLikely = likely.reduce((a, x) => a + x.pay, 0);
+    // Pay counts only shifts the person has logged or added to their rota, the same as the rest outlook.
+    // Predicted shifts are offers: they show with their pay, marked "Not counted", until they're added.
+    const onRota = f.days.filter(x => x.existing), booked = onRota.reduce((a, x) => a + x.pay, 0);
+    const extra = f.days.filter(x => !x.existing && x.guess && x.p >= 0.5), extraPay = extra.reduce((a, x) => a + x.pay, 0);
+    const n = onRota.length, plural = (k, w) => `${k} ${w}${k === 1 ? "" : "s"}`;
     // Take-home share: tax and NI are worked out on a whole month's pay, so scale this week up to a month
     // (× 52 ÷ 12) and use that month's share. Using the pay period so far gave 100% early in the month, when
     // little had been earned yet and the tax-free allowance covered it all.
-    const month = ifLikely * 52 / 12, keep = month > 0 ? deductions(month, state.money).net / month : 0.8;
-    $("#fcRange").textContent = `Forecast pay · ${f0(f.days[0].d)} – ${f0(f.days[6].d)}`;
-    $("#fcPay").textContent = gbp(expected);
-    $("#fcLegend").innerHTML = `<span>Expected pay, weighted by how likely each shift is</span><span>If every likely shift happens <b>${gbp(ifLikely)}</b></span><span>About <b>${gbp(ifLikely * keep)}</b> take-home</span>`;
-    $("#fcBasis").textContent = `From ${f.basis} shifts over the last ${f.weeks} week${f.weeks === 1 ? "" : "s"}`;
+    const month = booked * 52 / 12, keep = month > 0 ? deductions(month, state.money).net / month : 0.8;
+    $("#fcRange").textContent = `Booked pay · ${f0(f.days[0].d)} – ${f0(f.days[6].d)}`;
+    $("#fcPay").textContent = gbp(booked);
+    $("#fcLegend").innerHTML = `<span>${n ? `From the ${plural(n, "shift")} on your rota` : "No shifts on your rota yet"}</span>`
+      + (extra.length ? `<span>Add the ${plural(extra.length, "likely shift")} and it's <b>${gbp(booked + extraPay)}</b></span>` : "")
+      + (booked > 0 ? `<span>About <b>${gbp(booked * keep)}</b> take-home</span>` : "");
+    $("#fcBasis").textContent = f.basis ? `From ${f.basis} shifts over the last ${f.weeks} week${f.weeks === 1 ? "" : "s"}` : "Predictions start after a few weeks of shifts";
     $("#fcList").innerHTML = f.days.map(x => {
       const s = x.existing || x.guess, pct = Math.round(x.p * 100);
-      const st = x.existing ? ["onrota", "On your rota"] : x.p >= 0.5 ? ["likely", `Likely · ${pct}%`] : x.p >= 0.3 ? ["maybe", `Possible · ${pct}%`] : ["off", `Likely day off · ${100 - pct}%`];
+      const st = x.existing ? ["onrota", "On your rota"] : !f.basis ? ["off", "Nothing on your rota"] : x.p >= 0.5 ? ["likely", `Likely · ${pct}%`] : x.p >= 0.3 ? ["maybe", `Possible · ${pct}%`] : ["off", `Likely day off · ${100 - pct}%`];
       const shown = !!x.existing || (!!x.guess && x.p >= 0.3);
-      const det = shown && s ? `${esc(shiftKind(s))}${s.start && s.end ? ` ${esc(timesText(s))}` : ""}${hasDayHrs(s) ? ` · ${hrs(Number(s.dayHours))} hrs, ${hrs(Number(s.breakHrs) || 0)} break` : ""}${(s.users || []).length ? ` · ${esc(s.users.join(", "))}` : ""}` : "Rest day expected";
+      const det = shown && s ? `${esc(shiftKind(s))}${s.start && s.end ? ` ${esc(timesText(s))}` : ""}${hasDayHrs(s) ? ` · ${hrs(Number(s.dayHours))} hrs, ${hrs(Number(s.breakHrs) || 0)} break` : ""}${(s.users || []).length ? ` · ${esc(s.users.join(", "))}` : ""}` : f.basis ? "Rest day expected" : "Nothing logged";
       const btn = !x.existing && x.guess && x.p >= 0.3 ? `<button type="button" class="btn secondary fcadd" data-fc="${x.key}">Add to rota</button>` : "";
-      return `<div class="fcday ${st[0]}"><div class="fcdate"><b>${fmt(x.d, { weekday: "short" })}</b><span>${fmt(x.d, { day: "numeric", month: "short" })}</span></div><div class="fcbody"><span class="fcpill ${st[0]}">${st[1]}</span><div class="fcdet">${det}</div><div class="fcbar" aria-hidden="true"><i style="width:${x.existing ? 100 : pct}%"></i></div></div><div class="fcpay num">${shown ? gbp(x.pay) : "–"}${btn}</div></div>`;
+      return `<div class="fcday ${st[0]}"><div class="fcdate"><b>${fmt(x.d, { weekday: "short" })}</b><span>${fmt(x.d, { day: "numeric", month: "short" })}</span></div><div class="fcbody"><span class="fcpill ${st[0]}">${st[1]}</span><div class="fcdet">${det}</div><div class="fcbar" aria-hidden="true"><i style="width:${x.existing ? 100 : pct}%"></i></div></div><div class="fcpay num${shown && !x.existing ? " notcounted" : ""}">${shown ? `<span>${gbp(x.pay)}${x.existing ? "" : `<small class="fcnc">Not counted</small>`}</span>` : "–"}${btn}</div></div>`;
     }).join("");
     // Rest counts only shifts the person has logged or added to their rota. Predicted shifts are suggestions:
     // a day with nothing logged is a day off, so rest improves until they choose to add a shift.
@@ -2385,11 +2390,10 @@ import "./scene.js";
     const lvl = red.length ? "red" : amber.length ? "amber" : "ok", worst = red[0] || amber[0];
     $("#fcRestCard").className = "card restcard lvl-" + lvl; restPulse($("#fcRestCard"), lvl); $("#fcRestPill").className = "rpill " + lvl;
     $("#fcRestPill").textContent = lvl === "red" ? "⚠ Not resting enough" : lvl === "amber" ? "Watch your rest" : "✓ Well rested";
-    $("#ovNextPay").textContent = gbp(expected); $("#ovNextPill").className = "rpill " + lvl; $("#ovNextPill").textContent = $("#fcRestPill").textContent;
-    const booked = f.days.filter(x => x.existing).length;
-    $("#ovNextText").textContent = `Expected pay, ${f0(f.days[0].d)} – ${f0(f.days[6].d)}. ${worst ? "Watch your rest." : booked ? "Rest looks fine." : "Rest is improving."}`;
+    $("#ovNextPay").textContent = gbp(booked); $("#ovNextPill").className = "rpill " + lvl; $("#ovNextPill").textContent = $("#fcRestPill").textContent;
+    $("#ovNextText").textContent = `Booked pay, ${f0(f.days[0].d)} – ${f0(f.days[6].d)}.${extra.length ? ` ${plural(extra.length, "more likely shift")} to add.` : ""} ${worst ? "Watch your rest." : n ? "Rest looks fine." : "Rest is improving."}`;
     $("#fcRestText").innerHTML = worst ? `From the shifts on your rota: ${worst.r.reasons[0]} on ${f0(worst.x.d)}. Try to keep a full day off this week.`
-      : booked ? `From the ${booked} shift${booked === 1 ? "" : "s"} on your rota this week, you'll still get regular days off.`
+      : n ? `From the ${plural(n, "shift")} on your rota this week, you'll still get regular days off.`
       : "No shifts on your rota for the next 7 days, so your rest is improving. Predicted shifts below don't count until you add them.";
   }
   $("#fcList").addEventListener("click", e => {
