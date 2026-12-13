@@ -1,5 +1,5 @@
 /*
- * consent.js — the website's cookie banner and Google Tag Manager (GTM-K3BN86PJ), only after the person says yes.
+ * consent.js — the website's cookie banner and Google Tag Manager (GTM-K5X9BXXM), only after the person says yes.
  *
  * Website pages only (homepage, guides, care workers, warehouse, about, legal). The app (/app/) does NOT load GTM:
  * it shows people's pay and shifts, and any tag added in GTM could read the screen. The app keeps its own
@@ -14,7 +14,7 @@
  * There's no <noscript> GTM iframe, because it would load Google before anyone has said yes.
  */
 (function () {
-  var GTM = "GTM-K3BN86PJ", KEY = "shiftbuck:analytics", loaded = false;
+  var GTM = "GTM-K5X9BXXM", KEY = "shiftbuck:analytics", loaded = false;
   var get = function () { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
   var set = function (v) { try { localStorage.setItem(KEY, v); } catch (e) {} };
 
