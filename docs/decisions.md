@@ -51,3 +51,9 @@ The top of the Holiday tab is an "Annual leave" card: available balance, holiday
 - 2026-11-21: The app's light background is white (#FFFFFF), was pale blue #EDF7FC. Dark mode, the landing page and the sign-in emails are unchanged.
 - 2026-11-21: While the app checks whether someone is signed in, the bottom menu and the round post and add buttons are hidden too, so tapping Sign in or Start free no longer flashes the signed-in menu.
 - 2026-12-13: The website's Google Tag Manager container is now GTM-K5X9BXXM (made in the westechinnovations6 Google account, which also owns the Analytics property). The old GTM-K3BN86PJ wasn't in any account we can reach and had no tags. Still loaded only after Accept; the app still doesn't use GTM.
+
+## 2026-12-13: Guides rewritten around search queries
+- `/guides/rest-between-shifts/` now leads with "How many hours between shifts in the UK?" (title, H1, answer in the first two sentences), has a "What is compensatory rest?" section (#compensatory-rest), a gap worked-examples table and a five-question FAQ. Facts are cited to GOV.UK (rest breaks, compensatory rest, exceptions).
+- `/guides/sleep-in-shifts/` now leads with "How much do you get paid for sleep-ins?": no minimum wage for time asleep (Mencap, 19 March 2021), minimum wage for time awake for the purposes of working, the whole shift if there's no suitable sleeping place. Includes the April 2026 minimum wage table and a FAQ. We don't quote "typical" flat sleep-in rates because there's no official figure. **Update the rates table each April.**
+- Cross-links: the guides link to each other and to the payslip guide. The homepage FAQ has two new questions linking to both guides. On /care-workers, the anchor text now uses the query phrasing. Related cards across the site use the new titles.
+- No FAQPage JSON-LD: Google only shows FAQ rich results for government and health sites, so it would add nothing here.
