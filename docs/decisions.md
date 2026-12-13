@@ -59,3 +59,4 @@ The top of the Holiday tab is an "Annual leave" card: available balance, holiday
 - No FAQPage JSON-LD: Google only shows FAQ rich results for government and health sites, so it would add nothing here.
 - 2026-12-13: Site and guide copy now says the rest warning fires under 12 hours (legal minimum 11), matching the app change in #38.
 - 2026-12-13: Forecast pay counts only booked shifts (logged or on the rota), the same as the rest outlook. The headline is "Booked pay"; predicted shifts still show with their pay greyed and "Not counted", plus one line "Add the N likely shifts and it's £X". Take-home is worked out on booked pay. The Overview "Next 7 days" tile shows booked pay too. With no history yet, shifts already on the rota still show and count.
+- 2026-12-13: shiftbuck.com/app (no slash) now redirects to /app/. Without the slash the app's relative file paths (src/...) pointed at the site root, so the page stayed blank.
