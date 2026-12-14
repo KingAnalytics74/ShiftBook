@@ -40,17 +40,25 @@ export function dayView(raw) {
 }
 
 // One shift's pay. calc() below adds up every shift on the day.
+// A shift for another employer (s.employer, see core/employers.js) uses that employer's usual rates.
+function empRates(s, cfg) {
+    const e = s && s.employer && s.employer !== "main" && Array.isArray(cfg.employers) ? cfg.employers.find(x => x && x.id === s.employer) : null;
+    return { rate: e && Number(e.rate) > 0 ? Number(e.rate) : cfg.hourlyRate, sleep: e && Number(e.sleepRate) > 0 ? Number(e.sleepRate) : cfg.sleepInRate };
+}
 function calcOne(s, cfg) {
     const day = Number(s.dayHours) || 0, brk = Number(s.breakHrs) || 0;
     const dayNet = s.dayHours == null || s.dayHours === "" ? 0 : Math.max(0, day - brk);
-    const rate = Number(s.rate) > 0 ? Number(s.rate) : cfg.hourlyRate;
+    const usual = empRates(s, cfg);
+    const rate = Number(s.rate) > 0 ? Number(s.rate) : usual.rate;
     // a waking night straight after the shift has its own hours and can have its own hourly rate
     const wake = s.wakingNight ? Math.max(0, Number(s.wakeHours) || 0) : 0, wakeRate = Number(s.wakeRate) > 0 ? Number(s.wakeRate) : rate;
     const net = dayNet + wake;
     const hourly = dayNet * rate + wake * wakeRate;
-    const sleep = s.sleepIn ? (Number(s.sleepRate) > 0 ? Number(s.sleepRate) : cfg.sleepInRate) : 0;
+    const sleep = s.sleepIn ? (Number(s.sleepRate) > 0 ? Number(s.sleepRate) : usual.sleep) : 0;
     return { net, hourly, sleep };
 }
+// One shift on its own (not a whole day): { net, hourly, sleep }
+export const calcPart = (s, cfg) => calcOne(s, cfg);
 export function calc(s, cfg, todayStr) {
     const ps = dayParts(s); // a day saved with `more`, a day view with `parts`, or one shift
     let net = 0, hourly = 0, sleep = 0;
