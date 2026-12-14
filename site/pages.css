@@ -105,3 +105,14 @@ body.cookies .prose h2{font-size:26px;line-height:1.25;margin:40px 0 12px}
 @media (max-width:600px){.prose .tbl{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch;font-size:15px}.prose .tbl th,.prose .tbl td{min-width:130px}.prose .tbl th:first-child,.prose .tbl td:first-child{min-width:96px}}
 .tbl{border-radius:12px;overflow:hidden;border-collapse:separate;border-spacing:0;margin:8px 0 24px}
 .tbl tr:last-child td{border-bottom:0}
+
+/* cookie banner (site/consent.js) */
+.sbconsent{position:fixed;left:16px;right:16px;bottom:16px;z-index:50;max-width:560px;margin:0 auto;background:#FFFFFF;color:#1B1D4E;border:1px solid #C9DCEB;border-radius:18px;box-shadow:0 12px 32px rgba(20,30,80,.18);padding:16px 18px;font:15px/1.5 Figtree,system-ui,sans-serif}
+.sbconsent[hidden]{display:none}
+.sbconsent p{margin:0 0 12px}
+.sbconsent a{color:#3E4095;font-weight:600}
+.sbconsent-row{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.sbconsent button{min-height:44px;padding:0 18px;border-radius:12px;font:700 15px Figtree,system-ui,sans-serif;cursor:pointer}
+.sbconsent-no{background:#FFFFFF;color:#3E4095;border:1.5px solid #3E4095}
+.sbconsent-yes{background:#3E4095;color:#FFFFFF;border:1.5px solid #3E4095}
+.sbconsent-link{background:none;border:0;padding:8px 0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer;min-height:44px}

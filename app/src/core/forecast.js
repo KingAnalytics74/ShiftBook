@@ -13,7 +13,12 @@ const modeOf = a => { const m = new Map(); a.forEach(x => m.set(x, (m.get(x) || 
 export function forecast(shifts, todayStr, calcFn) {
     const today = parse(todayStr);
     const past = [...shifts.values()].filter(s => s.date < todayStr && worked(s));
-    if (!past.length) return { days: [], basis: 0, weeks: 0 };
+    // No history yet: nothing to predict, but shifts already on the rota still show (and count as booked pay).
+    if (!past.length) {
+        const days = [];
+        for (let i = 0; i < 7; i++) { const d = addDays(today, i), key = ymd(d), existing = shifts.get(key); days.push({ d, key, p: 0, existing, guess: null, pay: existing ? calcFn(existing).total : 0 }); }
+        return days.some(x => x.existing) ? { days, basis: 0, weeks: 0 } : { days: [], basis: 0, weeks: 0 };
+    }
     const first = parse(past.map(s => s.date).sort()[0]);
     const from = first > addDays(today, -7 * FC_WEEKS) ? first : addDays(today, -7 * FC_WEEKS);
     const inWin = past.filter(s => parse(s.date) >= from);

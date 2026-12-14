@@ -30,14 +30,18 @@ test("night shifts finish the next day", () => {
     assert.equal(isNight({ start: "20:00", end: "08:00", sleepIn: true }), false);
 });
 
-test("under 11 hours between shifts is flagged", () => {
+test("under 12 hours between shifts is flagged", () => {
     const m = new Map([
         ["2026-11-02", { date: "2026-11-02", start: "14:00", end: "22:00", dayHours: 8, breakHrs: 0.5 }],
         ["2026-11-03", { date: "2026-11-03", start: "07:00", end: "15:00", dayHours: 8, breakHrs: 0.5 }]
     ]);
     const r = restDay("2026-11-03", m);
     assert.equal(r.level, "amber");
-    assert.match(r.reasons[0], /9 hours off between shifts/);
+    assert.match(r.reasons[0], /9 hours off between shifts, under the 11-hour legal minimum/);
+    m.set("2026-11-03", { date: "2026-11-03", start: "09:30", end: "17:30", dayHours: 8, breakHrs: 0.5 });
+    const r2 = restDay("2026-11-03", m);   // 11.5 hours: legal, but under the 12 Shiftbuck recommends
+    assert.equal(r2.level, "amber");
+    assert.match(r2.reasons[0], /11\.5 hours off between shifts, under the 12 hours Shiftbuck recommends/);
     m.set("2026-11-03", { date: "2026-11-03", start: "10:00", end: "18:00", dayHours: 8, breakHrs: 0.5 });
     assert.equal(restDay("2026-11-03", m).level, "ok");
 });

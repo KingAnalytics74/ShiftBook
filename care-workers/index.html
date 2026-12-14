@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.googletagmanager.com; style-src 'self'; font-src 'self'; img-src 'self' data: https://www.googletagmanager.com https://*.google-analytics.com; connect-src https://www.googletagmanager.com https://*.google-analytics.com https://*.analytics.google.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="same-origin">
 <meta name="theme-color" content="#3E4095">
 <title>Shiftbuck for care workers</title>
@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="/app/src/fonts.css">
 <link rel="stylesheet" href="/site/pages.css">
 <script src="/site/boot.js"></script>
+<script src="/site/consent.js" defer></script>
 <script src="/site/pages.js" defer></script>
 </head>
 <body class="care-workers">
@@ -34,17 +35,17 @@
 <a href="/guides/">Guides</a>
 <a href="/about/">About</a>
 <a href="/app/?go=signin">Sign in</a>
-<a class="btn u6" href="/app/?go=signup">Start free</a>
+<a class="btn u6" href="/app/?go=signup">Get started</a>
 </nav>
 </div>
 </header>
 <section class="u7">
 <div class="wrap u8">
 <p class="u9"><a class="u10" href="/">Home</a> › Care workers</p>
-<h1 class="u11">The free shift and pay app for care workers</h1>
+<h1 class="u11">The shift and pay app for care workers</h1>
 <p class="u12">Log long days, sleep-ins and waking nights in a tap. See what your month should come to, check it against your payslip, and know when you're short on rest.</p>
 <div class="u13">
-<a class="btn" href="/app/?go=signup">Start free</a>
+<a class="btn" href="/app/?go=signup">Get started</a>
 <a class="u14" href="/guides/check-your-payslip/">How to check your payslip</a>
 </div>
 </div>
@@ -64,7 +65,7 @@
 <p class="u16"><strong>Your figures are estimates.</strong> Shiftbuck helps you plan and spot gaps. Your payslip and your employer's records are the official figures. If something looks wrong, ask your payroll team.</p>
 </div>
 <h2>Know when you're running short on rest</h2>
-<p>UK working time rules give most adult workers 11 hours' rest in each 24 hours. Shiftbuck warns you when a new shift leaves you less than that, so you can see tiredness coming before you agree to an extra shift. <a href="/guides/rest-between-shifts/">Read more about rest between shifts</a>.</p>
+<p>UK working time rules give most adult workers 11 hours' rest in each 24 hours. Shiftbuck warns you when a new shift leaves you less than 12 hours, an hour above that, so you can see tiredness coming before you agree to an extra shift. <a href="/guides/rest-between-shifts/">How many hours between shifts in the UK?</a>.</p>
 <h2>Private by design</h2>
 <ul>
 <li>Your employer never sees your Shiftbuck.</li>
@@ -75,7 +76,7 @@
 <div class="faq">
 <details>
 <summary>How is a sleep-in paid?</summary>
-<p>It depends on your contract. Many employers pay a flat amount for each sleep-in. Others turn it into hours on your payslip. In Shiftbuck you set your own sleep-in rate, so your totals match how you're actually paid. <a href="/guides/sleep-in-shifts/">Sleep-in shifts explained</a>.</p>
+<p>It depends on your contract. There's no minimum wage for time you're asleep, so many employers pay a flat amount for each sleep-in, but time you're woken to work must be paid at least the minimum wage. Others turn it into hours on your payslip. In Shiftbuck you set your own sleep-in rate, so your totals match how you're actually paid. <a href="/guides/sleep-in-shifts/">How much do you get paid for sleep-ins?</a>.</p>
 </details>
 <details>
 <summary>Does a waking night count as hours?</summary>
@@ -86,8 +87,8 @@
 <p>Yes. Add each one as a workplace and set its rate. Your pay screen shows shifts by workplace.</p>
 </details>
 <details>
-<summary>Is it really free?</summary>
-<p>Yes. Shiftbuck is free for workers and has no ads.</p>
+<summary>How much does it cost?</summary>
+<p>Logging your shifts and checking your pay costs nothing. Some extras may become part of Shiftbuck Plus later, and we will always tell you first. No ads, and we never sell your data.</p>
 </details>
 </div>
 </main>
@@ -95,24 +96,24 @@
 <div class="wrap u18">
 <div class="u19">
 <h2 class="u20">Every shift counts. Start counting.</h2>
-<p class="u21">Free for care workers. Takes two minutes to set up.</p>
+<p class="u21">Made for care workers. Takes two minutes to set up.</p>
 </div>
-<a class="btn" href="/app/?go=signup">Start free</a>
+<a class="btn" href="/app/?go=signup">Get started</a>
 </div>
 </section>
 <section class="wrap u8">
 <h2 class="u22">Related</h2>
 <div class="rel u23">
-<a href="/guides/sleep-in-shifts/"><strong>Sleep-in shifts explained</strong><br/><span class="u24">Sleep-ins vs waking nights, and how to log both.</span></a>
+<a href="/guides/sleep-in-shifts/"><strong>How much do you get paid for sleep-ins?</strong><br/><span class="u24">Sleep-in pay, waking nights and the minimum wage.</span></a>
 <a href="/guides/check-your-payslip/"><strong>How to check your payslip</strong><br/><span class="u24">What's on a UK payslip and what to look for.</span></a>
-<a href="/guides/rest-between-shifts/"><strong>Rest between shifts</strong><br/><span class="u24">The 11-hour rule in plain English.</span></a>
+<a href="/guides/rest-between-shifts/"><strong>How many hours between shifts in the UK?</strong><br/><span class="u24">The 11-hour rule and compensatory rest.</span></a>
 </div>
 </section>
 <footer class="foot u25">
 <div class="wrap u26">
 <div>
 <p class="u27">Shiftbuck</p>
-<p class="u21">Free for shift workers. No ads, ever.</p>
+<p class="u21">Made for shift workers. No ads, ever.</p>
 </div>
 <div class="u28"><p class="u29">For</p><a href="/care-workers/">Care workers</a><a href="/warehouse/">Warehouse and factory</a></div>
 <div class="u28"><p class="u29">Guides</p><a href="/guides/check-your-payslip/">Check your payslip</a><a href="/guides/rest-between-shifts/">Rest between shifts</a><a href="/guides/sleep-in-shifts/">Sleep-in shifts</a></div>

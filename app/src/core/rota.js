@@ -291,7 +291,7 @@ export function applyCodes(items, map) {
 // ---------- comparing with what's logged ----------
 const same = (a, b) => a.start === b.start && a.end === b.end;
 const mins = (a, b) => { let m = toMin(b) - toMin(a); if (m <= 0) m += 1440; return m; };
-const overlaps = (a, b) => {
+export const overlaps = (a, b) => {
     if (!a.start || !b.start || !a.end || !b.end) return true; // without times, the same day is the best guess
     const s1 = toMin(a.start), e1 = s1 + mins(a.start, a.end), s2 = toMin(b.start), e2 = s2 + mins(b.start, b.end);
     return s1 < e2 && s2 < e1 || s1 < e2 - 1440 && s2 - 1440 < e1 || s1 + 1440 < e2 && s2 < e1 + 1440;

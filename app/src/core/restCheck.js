@@ -1,9 +1,9 @@
 import { ymd, parse, addDays } from "./dates.js";
 
 // Day-level guide based on UK Working Time Regulations: 24h off in every 7 days,
-// 11 hours' rest between shifts, 48h a week. Shifts with start and finish times are checked
-// for the 11-hour gap; shifts without times use the day-level approximations only.
-export const REST = { amberRun: 6, redRun: 7, amberHrs: 40, redHrs: 48, gap: 11 };
+// 12 hours' rest between shifts (the UK legal minimum is 11; Shiftbuck warns at 12 to leave a safer gap), 48h a week.
+// Shifts with start and finish times are checked for the 12-hour gap; shifts without times use the day-level approximations only.
+export const REST = { amberRun: 6, redRun: 7, amberHrs: 40, redHrs: 48, gap: 12, legalGap: 11 };
 
 // "HH:MM" -> minutes after midnight
 export const toMin = t => { const [a, b] = String(t || "0:0").split(":").map(Number); return a * 60 + (b || 0); };
@@ -40,13 +40,13 @@ export function restDay(key, m) {
     else if (run >= REST.amberRun) { up("amber"); reasons.push(`${run} days in a row, so the next day should be off`); }
     if (hrs > REST.redHrs) { up("red"); reasons.push(`${hrs} hours worked in the last 7 days, over 48`); }
     else if (hrs > REST.amberHrs) { up("amber"); reasons.push(`${hrs} hours worked in the last 7 days`); }
-    if (prev && prev.sleepIn && hasDayHrs(prev) && hasDayHrs(s)) { up("red"); reasons.push("day shift, sleep-in, then another day shift: about 36 hours on duty"); }
-    else if (prev && prev.sleepIn && hasDayHrs(s)) { up("amber"); reasons.push("straight from a sleep-in onto a day shift"); }
+    if (prev && prev.sleepIn && hasDayHrs(prev) && hasDayHrs(s)) { up("red"); reasons.push("day shift, sleep-in, then another day shift: about 36 hours at work, because a sleep-in counts as time at work, not rest"); }
+    else if (prev && prev.sleepIn && hasDayHrs(s)) { up("amber"); reasons.push("straight from a sleep-in onto a day shift (a sleep-in counts as time at work, not rest)"); }
     else {
         const a = spanOf(prev), b = spanOf(s);
         if (a && b) {
             const gap = (b.st - a.en) / 36e5;
-            if (gap >= 0 && gap < REST.gap) { up("amber"); reasons.push(gap < 0.5 ? "straight from one shift into the next, with no rest in between" : `only ${String(Math.round(gap * 4) / 4)} hours off between shifts, under the 11-hour minimum`); }
+            if (gap >= 0 && gap < REST.gap) { up("amber"); reasons.push(gap < 0.5 ? "straight from one shift into the next, with no rest in between" : `only ${String(Math.round(gap * 4) / 4)} hours off between shifts, ${gap < REST.legalGap ? "under the 11-hour legal minimum" : "under the 12 hours Shiftbuck recommends (the legal minimum is 11)"}`); }
         }
     }
     return { level, run, hrs7: hrs, reasons };

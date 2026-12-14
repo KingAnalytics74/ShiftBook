@@ -10,6 +10,11 @@
  * without its #hash or query string, because sign-in and password-reset links carry private codes there;
  * only ad campaign tags (utm_*, gclid) are kept so you can see which ads bring people in.
  *
+ * App events (window.sbTrack / window.sbScreen, called from app.js): which screen is open (Overview, Log a shift,
+ * Stats…) and that something happened: signed up, logged a shift, booked holiday, checked a payslip, set a budget,
+ * exported a timesheet. Only the kind of thing, never the content: no amounts, dates, times, names or notes.
+ * Before consent (or after "No thanks") these do nothing.
+ *
  * Clarity records clicks, taps and scrolling to show where people get stuck. Every bit of text on every screen
  * is masked (data-clarity-mask on <body>), so recordings show the layout and taps but never pay, payslips,
  * messages, names or anything typed. Its advertising use is switched off with Clarity's consent signal.
@@ -19,7 +24,13 @@
   var get = function () { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
   var set = function (v) { try { localStorage.setItem(KEY, v); } catch (e) {} };
   var $ = function (id) { return document.getElementById(id); };
-  var loaded = false;
+  var loaded = false, lastScreen = "";
+  // safe to call any time: they only send once the person has said yes
+  window.sbTrack = function (name, params) { if (loaded && window.gtag) window.gtag("event", name, params || {}); };
+  window.sbScreen = function (screen) {
+    if (!screen || screen === lastScreen) return; lastScreen = screen;
+    if (loaded && window.gtag) window.gtag("event", "page_view", { page_title: "App: " + screen, page_location: location.origin + "/app/" + screen });
+  };
 
   function safeUrl() {
     var keep = [];

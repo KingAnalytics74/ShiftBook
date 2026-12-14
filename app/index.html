@@ -113,6 +113,7 @@
         <div class="label" id="periodLabel">Pay period<small>&nbsp;</small></div>
         <button class="arrow" id="next" aria-label="Next pay period">›</button>
       </div>
+      <div class="cofilter" id="coFilter" role="group" aria-label="Show pay for" hidden></div>
       <nav class="tabs" role="tablist">
         <button class="tab" role="tab" data-view="overview" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M4 11.5 12 4l8 7.5V20h-5.5v-5h-5v5H4z" />
@@ -138,7 +139,7 @@
       </nav>
       <div class="sidefoot">
         <div class="sidesup" id="sideSup" hidden>
-          <b id="sideSupHead">Shiftbuck is free</b>
+          <b id="sideSupHead">No adverts, ever</b>
           <span id="sideSupTxt">No adverts, no selling your data. People who use it keep it going.</span>
           <button type="button" class="btn" data-support>Support Shiftbuck</button>
         </div>
@@ -343,12 +344,19 @@
               pay</span><span><span class="sw" style="background:var(--night)"></span>Sleep-in pay</span><span><span class="sw" style="background:var(--good)"></span>Holiday pay</span></div>
         </div>
 <div class="card">
-          <h2>Earnings by day of the week</h2>
+          <h2>This week, day by day</h2>
+          <p class="hint" style="margin:-4px 0 6px" id="dowHint">Monday to Sunday.</p>
           <div class="chart" id="dow"></div>
           <div class="legend" style="margin-top:8px"><span><span class="sw" style="background:var(--day)"></span>Hourly
-              pay</span><span><span class="sw" style="background:var(--night)"></span>Sleep-in pay</span></div>
+              pay</span><span><span class="sw" style="background:var(--night)"></span>Sleep-in pay</span><span><span class="sw" style="background:var(--good)"></span>Holiday pay</span></div>
         </div>
 </div>
+<div class="card" id="empCard" hidden>
+          <h2>By company</h2>
+          <p class="hint" style="margin:-4px 0 8px" id="empHintPeriod">This pay period.</p>
+          <div class="tablewrap"><table class="emptbl" id="empTbl"></table></div>
+          <p class="hint" style="margin:8px 0 0">Each company runs its own payroll, so tax and NI are worked out on each job's pay. Another job uses its own tax code (usually BR).</p>
+        </div>
 <div class="grid2">
 <div class="card" id="trendCard" hidden>
           <h2>Gross pay by period</h2>
@@ -550,8 +558,8 @@
         </div>
         <div class="fclist" id="fcList"></div>
         <p class="hint" style="margin:12px 0 0">Predictions come from the days of the week you usually work and the
-          shifts you usually do on them. They're a guide, not your real rota. Tap <b>Add to rota</b> to check a
-          predicted shift and save it.</p>
+          shifts you usually do on them. They're a guide, not your real rota, so their pay isn't counted in your booked pay.
+          Tap <b>Add to rota</b> to check a predicted shift and save it.</p>
       </div>
     
       </div>
@@ -786,9 +794,11 @@
           <div class="card" id="workCard">
             <p class="hint setintro">Shiftbuck uses these to work out what each shift pays. Only you can see them.</p>
             <form id="setForm" class="settings" novalidate>
+              <div class="cotabs" id="coTabs" role="tablist" aria-label="Your jobs"></div>
               <fieldset class="setgrp">
-                <legend>About you</legend>
-              <div class="field"><label for="sName">Name</label><input type="text" id="sName"></div>
+                <legend id="aboutLeg">About you</legend>
+              <div class="field" id="sCoNameField"><label for="sCoName"><span id="sCoNameLbl">Company name</span> <span class="hint" id="sCoNameHint">optional · a name or nickname</span></label><input type="text" id="sCoName" maxlength="40" placeholder="e.g. Agency B"></div>
+              <div class="field" id="sNameField"><label for="sName">Name</label><input type="text" id="sName"></div>
               <div class="field"><label for="sRole">Role</label><input type="text" id="sRole"></div>
               <div class="field"><label for="sWork">Kind of work</label><select id="sWork"><option value="care">Care or support work</option><option value="other">Factory, warehouse or other</option></select></div>
               </fieldset>
@@ -799,6 +809,7 @@
               <div class="field"><label for="sSleep">Sleep-in rate (£/night)</label><input type="number" id="sSleep"
                   step="0.01" min="0"></div>
               <div class="field"><label for="sStart">Pay month starts on day <span class="hint">1 to 31 · 31 = last day of the month</span></label><input type="number" id="sStart" min="1" max="31" inputmode="numeric"></div>
+              <div class="field" id="sCoTaxField" hidden><label for="sCoTax">Tax code <span class="hint">on this job's payslip · usually BR for a second job</span></label><input type="text" id="sCoTax" maxlength="10" placeholder="BR"></div>
             <div class="field"><label for="sFare">Usual bus fare per shift (£) <span class="hint">there and back · 0 if
                     you don't take the bus</span></label><input type="number" id="sFare" step="0.05" min="0" max="200"
                   inputmode="decimal"></div>
@@ -815,7 +826,7 @@
                 <legend>Workplaces</legend>
               <div class="field"><label for="sUsers">Your workplaces <span class="hint">short names, comma-separated,
                     never a person's name</span></label><input type="text" id="sUsers"></div>
-              <div class="field" style="grid-column:1/-1"><span class="lbl">Rename a workplace in every shift</span>
+              <div class="field" id="rnWrap" style="grid-column:1/-1"><span class="lbl">Rename a workplace in every shift</span>
                 <div class="row2"><select id="rnFrom" aria-label="Workplace to change"></select><input type="text" id="rnTo"
                     maxlength="20" autocomplete="off" placeholder="e.g. Site 2" aria-label="New workplace name">
                 </div>
@@ -826,6 +837,7 @@
                   or remove them here. Removing keeps the shifts and only takes the name off.</span>
               </div>
               </fieldset>
+              <div class="actions" id="coRemoveRow" hidden style="grid-column:1/-1"><button type="button" class="btn secondary corm" id="coRemove">Remove this company</button><span class="hint">Its shifts stay, and count as your main job.</span></div>
               <div class="actions setsave"><button class="btn" type="submit" id="setSave">Save changes</button><span class="hint setdirty" id="setDirty" hidden>You have changes that aren't saved yet.</span></div>
             </form>
           </div>
@@ -927,7 +939,7 @@
           </div>
           <div class="card supcard" id="supCard" hidden>
             <h2>Support Shiftbuck</h2>
-            <p class="supline" id="supCardTxt">Shiftbuck is free, with no adverts and no selling your data. If it helps you, a one-off payment of any amount keeps it going.</p>
+            <p class="supline" id="supCardTxt">Shiftbuck has no adverts and never sells your data. If it helps you, a one-off payment of any amount keeps it going.</p>
             <div class="actions"><button type="button" class="btn" data-support>Support Shiftbuck</button></div>
             <p class="hint" style="margin:10px 0 0">A payment to WesByte Systems, who make Shiftbuck. It isn't a charity donation, so Gift Aid doesn't apply.</p>
           </div>
@@ -1020,6 +1032,8 @@
         <h2>Add shifts from your rota</h2>
         <p class="hint rtpriv">Your file is read on this device. Shiftbuck doesn't upload it or keep it. Only the shifts you choose to add are saved.</p>
 
+        <div class="field" id="rtCoF" hidden><label for="rtCo">Which company is this rota from?</label><select id="rtCo"></select></div>
+
         <div id="rtPick">
           <input type="file" id="rtFile" accept=".ics,.csv,.txt,.xlsx" hidden>
           <div class="actions"><button type="button" class="btn" id="rtChoose">Choose your rota file</button></div>
@@ -1088,7 +1102,17 @@
             </div>
             <label class="check" id="fHolRemoveRow" hidden><input type="checkbox" id="fHolRemove" checked> <span id="fHolRemoveTxt">Take the shifts on these days out of my log, because I won't work them</span></label>
             <div class="hlpreview" id="fHolPreview" hidden aria-live="polite"></div>
-          </div>        <div class="field shiftonly" id="fUsersField">
+          </div>        <div class="field shiftonly" id="fEmpField" hidden>
+            <span class="lbl">Company</span>
+            <div class="chips" id="fEmp" role="group" aria-label="Company"></div>
+            <div class="row2" id="fAddCoRow" hidden>
+              <input type="text" id="fNewCo" maxlength="40" autocomplete="off" placeholder="Company name, e.g. Agency B" aria-label="New company name">
+              <input type="number" id="fNewCoRate" min="0" max="200" step="0.01" inputmode="decimal" placeholder="Hourly rate £" aria-label="Hourly rate at the new company">
+              <button type="button" class="btn secondary" id="fAddCoBtn">Add</button>
+            </div>
+            <p class="oberr" id="fCoErr" role="alert" hidden></p>
+          </div>
+        <div class="field shiftonly" id="fUsersField">
           <span class="lbl">Workplace <span class="hint">optional · never a person's name</span></span>
             <div class="chips" id="fUsers"></div>
             <div class="row2" id="addUserRow" hidden>
@@ -1386,7 +1410,8 @@
         <h3>Cookies and storage on your device</h3>
         <p><b>Google Analytics, only if you say yes.</b> When you first visit, Shiftbuck asks whether we can count visits
           with Google Analytics. If you tap Accept, Google sets cookies that tell us how many people visit, which pages
-          they open and which of our ads brought them. We don't send Google your shifts, pay, payslips, messages, name,
+          they open, which screens of the app are used and when something is done (like logging a shift or checking a
+          payslip), and which of our ads brought them. We don't send Google your shifts, pay, payslips, messages, name,
           email or phone number, and Google's advertising features are turned off. If you tap No thanks, nothing is sent
           to Google. You can change your mind any time with <b>Cookie settings</b> at the bottom of every screen. Google
           processes this under <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">its own
@@ -1543,7 +1568,7 @@
         <details class="faq">
           <summary>Why is my Rest check red?</summary>
           <div>Red means you're not getting enough rest: 7 or more days in a row without a day off, more than 48 hours
-            in 7 days, or a day shift, sleep-in and another day shift back to back. Amber means watch it, for example less than 11 hours off between the end of one shift and the start of the next. It's a guide based on UK working
+            in 7 days, or a day shift, sleep-in and another day shift back to back. Amber means watch it, for example less than 12 hours off between the end of one shift and the start of the next. The legal minimum is 11 hours; Shiftbuck warns at 12 to leave you a safer gap. It's a guide based on UK working
             time rules, not legal advice.</div>
         </details>
         <details class="faq">
@@ -1625,7 +1650,7 @@
         <p class="suptxt" id="supTxt"></p>
         <ul class="supfacts" id="supFacts"></ul>
       </div>
-      <p class="supask" id="supAsk">Shiftbuck is free, with no adverts and no selling your data. If it helped, a one-off payment of any amount keeps it going.</p>
+      <p class="supask" id="supAsk">Shiftbuck has no adverts and never sells your data. If it helped, a one-off payment of any amount keeps it going.</p>
       <!-- Pay here: Apple Pay or Google Pay, or a card if the device has neither (src/support-pay.js, Stripe) -->
       <div class="paybox" id="payBox" hidden>
         <div class="payamts" id="payAmts" role="radiogroup" aria-label="Amount"></div>
@@ -1645,7 +1670,7 @@
       <div class="paydone" id="payDone" hidden tabindex="-1">
         <svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23" pathLength="1"/><path d="M15 27l7 7 15-15" pathLength="1"/></svg>
         <h2 id="payDoneHead">Thank you</h2>
-        <p id="payDoneTxt">Your payment went through. It keeps Shiftbuck free for every carer and shift worker who uses it.</p>
+        <p id="payDoneTxt">Your payment went through. It keeps Shiftbuck going for every carer and shift worker who uses it.</p>
         <button class="btn" value="done">Close</button>
       </div>
       <div class="supacts" id="supLinkActs" hidden>
