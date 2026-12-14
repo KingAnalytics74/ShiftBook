@@ -75,12 +75,12 @@ export function withoutRepeat(id, fromKey, raw, partsOf) {
     return days;
 }
 
-// Repeating shifts from before this week that nobody has confirmed: [{ date, index, part }], oldest first
+// Repeating shifts (and shifts added from a rota) from before this week that nobody has confirmed: [{ date, index, part }], oldest first
 export function toCheck(raw, today, partsOf) {
     const monday = mondayOf(today), since = addKey(monday, -CHECK_BACK), out = [];
     for (const date of [...raw.keys()].sort()) {
         if (date >= monday || date < since) continue;
-        partsOf(date).forEach((part, index) => { if (part.pattern && !part.checked) out.push({ date, index, part }); });
+        partsOf(date).forEach((part, index) => { if ((part.pattern || part.fromRota) && !part.checked) out.push({ date, index, part }); });
     }
     return out;
 }

@@ -79,8 +79,10 @@ test("asks about last week's unconfirmed repeats, not this week's", () => {
         ["2026-12-04", [{ pattern: "p1", checked: true }]],
         ["2026-12-05", [{ start: "08:00" }]],
         ["2026-12-07", [{ pattern: "p1" }]],
+        ["2026-12-02", [{ fromRota: true }]],
+        ["2026-12-01", [{ fromRota: true, checked: true }]],
     ]);
-    assert.deepEqual(toCheck(m, TODAY, store(m).partsOf).map(x => x.date), ["2026-12-03"]);
+    assert.deepEqual(toCheck(m, TODAY, store(m).partsOf).map(x => x.date), ["2026-12-02", "2026-12-03"]);
 });
 
 test("describes the days in words", () => {
