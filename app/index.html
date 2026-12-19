@@ -319,24 +319,35 @@
         </div>
     </section>
 
-    <!-- STATS: five pills, one pane each -->
+    <!-- STATS: three pills, one pane each -->
     <section class="view" id="view-stats" hidden>
       <div class="pills" id="pills" role="tablist" aria-label="Statistics">
-        <button type="button" class="pill" role="tab" id="pill-earnings" data-pane="earnings" aria-controls="pane-earnings" aria-selected="true">Earnings</button>
-        <button type="button" class="pill" role="tab" id="pill-takehome" data-pane="takehome" aria-controls="pane-takehome" aria-selected="false" tabindex="-1">Take-home</button>
-        <button type="button" class="pill" role="tab" id="pill-spending" data-pane="spending" aria-controls="pane-spending" aria-selected="false" tabindex="-1">Spending</button>
+        <button type="button" class="pill" role="tab" id="pill-reports" data-pane="reports" aria-controls="pane-reports" aria-selected="true">Reports</button>
+        <button type="button" class="pill" role="tab" id="pill-money" data-pane="money" aria-controls="pane-money" aria-selected="false" tabindex="-1">Money</button>
         <button type="button" class="pill" role="tab" id="pill-forecast" data-pane="forecast" aria-controls="pane-forecast" aria-selected="false" tabindex="-1">Forecast</button>
-        <button type="button" class="pill" role="tab" id="pill-sheet" data-pane="sheet" aria-controls="pane-sheet" aria-selected="false" tabindex="-1">Timesheet</button>
       </div>
-      <div class="pane" id="pane-earnings" role="tabpanel" aria-labelledby="pill-earnings">
-<div class="grid2">
-<div class="card">
-          <h2>Weekly earnings</h2>
-          <p class="hint" style="margin:-4px 0 6px" id="weeklyHint">Your pay period, week by week (Monday to Sunday).</p>
-          <div id="weekly"></div>
-          <div class="legend" style="margin-top:8px"><span><span class="sw" style="background:var(--day)"></span>Hourly
-              pay</span><span><span class="sw" style="background:var(--night)"></span>Sleep-in pay</span><span><span class="sw" style="background:var(--good)"></span>Holiday pay</span></div>
+      <div class="pane" id="pane-reports" role="tabpanel" aria-labelledby="pill-reports">
+      <div class="card" id="dlCard">
+        <h2>Download your shifts</h2>
+        <div class="dlgrid">
+          <div class="field"><label for="dlRange">Period</label><select id="dlRange">
+            <option value="view">The pay period shown above</option>
+            <option value="last">Last pay period</option>
+            <option value="3m">Last 3 months</option>
+            <option value="tax">This tax year (from 6 April)</option>
+            <option value="custom">Choose dates…</option>
+          </select></div>
+          <div class="field dlcustom" hidden><label for="dlFrom">From</label><input type="date" id="dlFrom"></div>
+          <div class="field dlcustom" hidden><label for="dlTo">To</label><input type="date" id="dlTo"></div>
         </div>
+        <p class="hint" id="dlSum" role="status"></p>
+        <div class="actions">
+          <button type="button" class="btn" id="pdfBtn">Download PDF</button>
+          <button type="button" class="btn secondary" id="csvBtn">Download CSV</button>
+          <button type="button" class="btn secondary" id="copyBtn">Copy summary for manager</button>
+        </div>
+      </div>
+<div class="grid2 rpcharts">
 <div class="card">
           <h2>This week, day by day</h2>
           <p class="hint" style="margin:-4px 0 6px" id="dowHint">Monday to Sunday.</p>
@@ -344,7 +355,20 @@
           <div class="legend" style="margin-top:8px"><span><span class="sw" style="background:var(--day)"></span>Hourly
               pay</span><span><span class="sw" style="background:var(--night)"></span>Sleep-in pay</span><span><span class="sw" style="background:var(--good)"></span>Holiday pay</span></div>
         </div>
+<div class="card">
+          <h2>Weekly earnings</h2>
+          <p class="hint" style="margin:-4px 0 6px" id="weeklyHint">Your pay period, week by week (Monday to Sunday).</p>
+          <div id="weekly"></div>
+          <div class="legend" style="margin-top:8px"><span><span class="sw" style="background:var(--day)"></span>Hourly
+              pay</span><span><span class="sw" style="background:var(--night)"></span>Sleep-in pay</span><span><span class="sw" style="background:var(--good)"></span>Holiday pay</span></div>
+        </div>
 </div>
+<div class="card tscard" id="tsCard">
+        <h2>Timesheet</h2>
+<div class="tablewrap">
+        <table id="sheet"></table>
+      </div>
+      </div>
 <div class="card" id="empCard" hidden>
           <h2>By company</h2>
           <p class="hint" style="margin:-4px 0 8px" id="empHintPeriod">This pay period.</p>
@@ -362,8 +386,9 @@
           <p class="hint" style="margin:10px 0 0">A shift at more than one workplace counts once for each.</p>
         </div>
 </div>
+      
       </div>
-      <div class="pane" id="pane-takehome" role="tabpanel" aria-labelledby="pill-takehome" hidden>
+      <div class="pane" id="pane-money" role="tabpanel" aria-labelledby="pill-money" hidden>
       <div class="card hero">
         <div class="eyebrow">Estimated take-home this period</div>
         <div class="big" id="mNet">£0.00</div>
@@ -371,12 +396,6 @@
         <div class="legend" id="mLegend"></div>
       </div>
       <div class="kpis" id="mKpis"></div>
-      <div class="card">
-        <div class="charthead">
-          <h2>Where every pound goes</h2><span class="hint">Gross pay → deductions → take-home → your plan</span>
-        </div>
-        <div class="chart" id="wf"></div>
-      </div>
       <div class="card" id="payCard">
         <div class="charthead">
           <h2>Payslip check</h2><span class="hint" id="payHint"></span>
@@ -409,64 +428,7 @@
         <div class="actions" style="margin-top:12px"><button class="btn secondary" type="button" id="payEdit">Add the
             payslip for this period</button></div>
       </div>
-      <div class="grid2">
-        <div class="card">
-          <h2>From gross pay to take-home</h2>
-          <div class="hbars" id="mSteps"></div>
-          <p class="hint" style="margin:12px 0 0">Estimate for one monthly pay period using 2026/27 rates for England,
-            Wales and Northern Ireland. Your payslip is the final word: tax codes, pension schemes and pay dates can
-            change the exact figures.</p>
-        </div>
-        <div class="card">
-          <h2>Tax settings</h2>
-          <form id="taxForm" class="settings" novalidate>
-            <div class="field"><label for="tEmp">How you're paid</label>
-              <select id="tEmp">
-                <option value="paye">Employee (PAYE payslip)</option>
-                <option value="self">Self-employed (set tax aside)</option>
-              </select>
-            </div>
-            <div class="field"><label for="tCode">Tax code <span class="hint">as shown on your payslip</span></label>
-              <input type="text" id="tCode" list="taxCodeList" autocomplete="off" autocapitalize="characters"
-                spellcheck="false" placeholder="Type or pick, e.g. 1257L">
-              <datalist id="taxCodeList">
-                <option value="1257L">Standard code, one job</option>
-                <option value="BR">Second job: all pay at 20%</option>
-                <option value="D0">All pay at 40%</option>
-                <option value="D1">All pay at 45%</option>
-                <option value="0T">No tax-free allowance</option>
-                <option value="NT">No tax taken</option>
-                <option value="1383M">Marriage Allowance received</option>
-                <option value="1131N">Marriage Allowance given</option>
-                <option value="1257L M1">Emergency code (month 1)</option>
-                <option value="K475">K code: amount added to taxable pay</option>
-                <option value="C1257L">Wales</option>
-                <option value="S1257L">Scotland</option>
-              </datalist>
-              <span class="hint" id="tCodeHelp"></span>
-            </div>
-            <div class="field"><label for="tPension">Pension you pay (%) <span class="hint">usually
-                  4%</span></label><input type="number" id="tPension" min="0" max="50" step="0.5"></div>
-            <div class="field"><label for="tLoan">Student loan</label>
-              <select id="tLoan">
-                <option value="none">None</option>
-                <option value="p1">Plan 1</option>
-                <option value="p2">Plan 2</option>
-                <option value="p4">Plan 4</option>
-                <option value="p5">Plan 5</option>
-                <option value="pg">Postgraduate</option>
-              </select>
-            </div>
-          </form>
-        </div>
-      </div>
-      
-<div class="card">
-        <h2>Pay calculation</h2>
-        <div id="calc"></div>
-      </div>
-      </div>
-      <div class="pane" id="pane-spending" role="tabpanel" aria-labelledby="pill-spending" hidden>
+<div id="spStart"></div>
 <div class="bdintro"><h2>Budget</h2><p class="hint">Budget and keep track of your spending and savings.</p></div>
 <div class="card budget" id="bgCard" data-state="none" hidden>
         <div class="bgrow">
@@ -533,6 +495,69 @@
         </div></div>
       </div>
     
+      
+      <div class="card">
+        <div class="charthead">
+          <h2>Where every pound goes</h2><span class="hint">Gross pay → deductions → take-home → your plan</span>
+        </div>
+        <div class="chart" id="wf"></div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h2>From gross pay to take-home</h2>
+          <div class="hbars" id="mSteps"></div>
+          <p class="hint" style="margin:12px 0 0">Estimate for one monthly pay period using 2026/27 rates for England,
+            Wales and Northern Ireland. Your payslip is the final word: tax codes, pension schemes and pay dates can
+            change the exact figures.</p>
+        </div>
+        <div class="card">
+          <h2>Tax settings</h2>
+          <form id="taxForm" class="settings" novalidate>
+            <div class="field"><label for="tEmp">How you're paid</label>
+              <select id="tEmp">
+                <option value="paye">Employee (PAYE payslip)</option>
+                <option value="self">Self-employed (set tax aside)</option>
+              </select>
+            </div>
+            <div class="field"><label for="tCode">Tax code <span class="hint">as shown on your payslip</span></label>
+              <input type="text" id="tCode" list="taxCodeList" autocomplete="off" autocapitalize="characters"
+                spellcheck="false" placeholder="Type or pick, e.g. 1257L">
+              <datalist id="taxCodeList">
+                <option value="1257L">Standard code, one job</option>
+                <option value="BR">Second job: all pay at 20%</option>
+                <option value="D0">All pay at 40%</option>
+                <option value="D1">All pay at 45%</option>
+                <option value="0T">No tax-free allowance</option>
+                <option value="NT">No tax taken</option>
+                <option value="1383M">Marriage Allowance received</option>
+                <option value="1131N">Marriage Allowance given</option>
+                <option value="1257L M1">Emergency code (month 1)</option>
+                <option value="K475">K code: amount added to taxable pay</option>
+                <option value="C1257L">Wales</option>
+                <option value="S1257L">Scotland</option>
+              </datalist>
+              <span class="hint" id="tCodeHelp"></span>
+            </div>
+            <div class="field"><label for="tPension">Pension you pay (%) <span class="hint">usually
+                  4%</span></label><input type="number" id="tPension" min="0" max="50" step="0.5"></div>
+            <div class="field"><label for="tLoan">Student loan</label>
+              <select id="tLoan">
+                <option value="none">None</option>
+                <option value="p1">Plan 1</option>
+                <option value="p2">Plan 2</option>
+                <option value="p4">Plan 4</option>
+                <option value="p5">Plan 5</option>
+                <option value="pg">Postgraduate</option>
+              </select>
+            </div>
+          </form>
+        </div>
+      </div>
+      
+<div class="card">
+        <h2>Pay calculation</h2>
+        <div id="calc"></div>
+      </div>
       </div>
       <div class="pane" id="pane-forecast" role="tabpanel" aria-labelledby="pill-forecast" hidden>
       <div class="card hero">
@@ -556,15 +581,7 @@
           Tap <b>Add to rota</b> to check a predicted shift and save it.</p>
       </div>
     
-      </div>
-      <div class="pane" id="pane-sheet" role="tabpanel" aria-labelledby="pill-sheet" hidden>
-<div class="actions">
-        <button class="btn secondary" id="csvBtn">Download CSV</button>
-        <button class="btn secondary" id="copyBtn">Copy summary for manager</button>
-      </div>
-<div class="tablewrap">
-        <table id="sheet"></table>
-      </div>
+      
       </div>
     </section>
 
@@ -837,7 +854,7 @@
           </div>
           <div class="card setlinks">
             <nav class="aboutlist" aria-label="More pay settings">
-              <button type="button" data-gopane="takehome"><span>Tax, pension and student loan <small>used for your take-home pay</small></span></button>
+              <button type="button" data-gopane="tax"><span>Tax, pension and student loan <small>used for your take-home pay</small></span></button>
             </nav>
           </div>
         </section>
@@ -1494,7 +1511,7 @@
         </details>
         <details class="faq">
           <summary>How do I change or delete a shift?</summary>
-          <div>Tap the day on the calendar or its row on the Timesheet tab. Change the details and tap Save changes, or
+          <div>Tap the day on the calendar or its row in Stats → Reports. Change the details and tap Save changes, or
             tap Delete. If you only worked part of a shift, change the hours instead of deleting it.</div>
         </details>
         <details class="faq">

@@ -1964,3 +1964,14 @@ html[data-motion="reduce"] .landchip,html[data-motion="reduce"] .hero.landing::a
 .cofilter{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .cofilter button{flex:1 1 auto;border:1px solid color-mix(in srgb,currentColor 25%,transparent);background:transparent;color:inherit;border-radius:999px;padding:7px 12px;font-weight:600;font-size:13px;cursor:pointer;min-height:36px}
 .cofilter button[aria-pressed="true"]{background:var(--surface);color:var(--ink);border-color:var(--surface)}
+
+/* ================= stats: three tabs, and downloads ================= */
+.pills#pills{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));overflow:visible;-webkit-mask-image:none;mask-image:none;padding-right:2px}
+.tscard h2{margin-bottom:8px}
+.dlgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:4px}
+.dlgrid .field{margin:0}
+#dlSum{margin:8px 0 12px;font-size:14px}
+#tsCard,#spStart,#taxForm{scroll-margin-top:230px}
+@media (min-width:1100px){#tsCard,#spStart,#taxForm{scroll-margin-top:16px}}
+/* the timesheet table keeps the full width: no card around its own frame */
+.card.tscard{background:none;border:0;box-shadow:none;padding:0}

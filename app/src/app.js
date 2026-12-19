@@ -25,6 +25,8 @@ import { REST, hasDayHrs, worked, isNight, restDay as restDayCore, restNow, BACK
 import { parseTaxCode, deductions } from "./core/tax.js";
 import { MAIN, MAX_EMPLOYERS, others as otherEmps, hasOthers, employerList, employerOf, employerId, employerName, usualRates, cleanEmployer, byEmployer, periodDeductions } from "./core/employers.js";
 import { forecast as forecastCore, shiftKind } from "./core/forecast.js";
+import { tablePDF } from "./core/pdf.js";
+import { rangeFor, rangeText } from "./core/range.js";
 import { holidaySummary, rolledUp, bankHolidaysIn, leaveYear, isAnnual, normalWeek, payEstimate, rotaHours, statusOf, kindOf } from "./core/holiday.js";
 import { resolveArea } from "./core/areas.js";
 import { FIXED_SHIFTS, checkShiftName, paidFor, workKind } from "./core/shiftNames.js";
@@ -140,7 +142,7 @@ import "./scene.js";
     $("#who").textContent = [state.cfg.name, state.cfg.role].filter(Boolean).join(" · ") || "Support Worker";
     renderCoFilter();
     $("#periodLabel").innerHTML = `${fmt(p.start, { day: "numeric", month: "short" })} – ${fmt(p.end, { day: "numeric", month: "short", year: "numeric" })}<small>${state.offset === 0 ? "Current pay period" : state.offset < 0 ? Math.abs(state.offset) + " period" + (state.offset < -1 ? "s" : "") + " ago" : "Upcoming"}${coViewId() !== "all" ? ` · ${esc(employerName(coViewId(), state.cfg))}` : ""}</small>`;
-    renderOverview(p, sm); renderSheet(p, sm); renderMoney(p, sm); renderForecast(); renderRecent(sm); renderProfile(); renderHello(sm); renderHoliday();
+    renderOverview(p, sm); renderSheet(p, sm); renderMoney(p, sm); renderForecast(); renderRecent(sm); renderProfile(); renderHello(sm); renderHoliday(); dlSummary();
     animNext = false; landTry(); landWatch();
   }
 
@@ -683,16 +685,20 @@ import "./scene.js";
 
   // ---------- views ----------
   // Screens: Overview, Stats (five panes under pills), Holiday, Community, Settings (the gear) and Log shift (the + button).
-  const VIEWS = ["overview", "stats", "holiday", "community", "settings", "profile", "log"], PANES = ["earnings", "takehome", "spending", "forecast", "sheet"];
+  const VIEWS = ["overview", "stats", "holiday", "community", "settings", "profile", "log"], PANES = ["reports", "money", "forecast"];
+  // names still used by links and saved choices: each is a place inside one of the three tabs
+  const PANE_ALIAS = { earnings: ["reports"], sheet: ["reports", "#tsCard"], takehome: ["money"], spending: ["money", "#spStart"], tax: ["money", "#taxForm"] };
   // saved from older versions of the app, when these were tabs of their own
   const LEGACY = { sheet: ["stats", "sheet"], money: ["stats", "takehome"], forecast: ["stats", "forecast"] };
   function setPane(name) {
     if (name === "holiday") return show("holiday");
-    if (!PANES.includes(name)) name = "earnings";
+    let at = null; if (PANE_ALIAS[name]) [name, at] = PANE_ALIAS[name];
+    if (!PANES.includes(name)) name = "reports";
     state.pane = name;
     PANES.forEach(n => { $("#pane-" + n).hidden = n !== name; const b = $("#pill-" + n); b.setAttribute("aria-selected", String(n === name)); b.tabIndex = n === name ? 0 : -1; });
     $("#pane-" + name).querySelectorAll(".chartmo").forEach(el => el.classList.add("anim")); animSoon();
     try { localStorage.setItem("sb.pane", name); } catch (e) { }
+    if (at) requestAnimationFrame(() => $(at).scrollIntoView({ block: "start" })); // after show() has scrolled to the top
   }
   // ---------- hello, and the money counting up ----------
   function renderHello(sm) {
@@ -1250,32 +1256,88 @@ import "./scene.js";
   };
 
   // ---------- timesheet actions ----------
-  function csv() {
-    const p0 = curPeriod(), sm = sheetSm(p0), p = sm.p || p0, onlyEmp = hasOthers(state.cfg) && coViewId() !== "all";
-    const er = onlyEmp ? usualRates({ employer: coViewId() }, state.cfg) : usualRates({}, state.cfg);
+  // the dates chosen in "Download your shifts"
+  function dlPeriod() {
+    const key = $("#dlRange").value;
+    return { key, ...rangeFor(key, { today: todayStr, periodFor, offset: state.offset, from: $("#dlFrom").value, to: $("#dlTo").value }) };
+  }
+  // what a download says, for those dates and the company showing: one line for each shift (and each day of holiday)
+  function dlData() {
+    const p = dlPeriod(); if (p.error) return p;
+    const sm = summarise(p), many = hasOthers(state.cfg), onlyEmp = many && coViewId() !== "all";
+    const holD = !onlyEmp || coViewId() === MAIN ? holidayDays() : new Map(), payPeriod = p.key === "view" || p.key === "last";
+    const lines = []; let holH = 0, count = 0;
+    sm.rows.forEach(r => {
+      const hd = holD.get(r.key); if (hd) holH += hd.hours;
+      const base = { date: r.key, on: r.date, day: fmt(r.date, { weekday: "short" }) };
+      if (r.s) dayParts(r.s).forEach(s => {
+        const c = calc(s); count++;
+        lines.push({ ...base, s, c, shift: s.type ? s.type + (s.wakingNight ? " + waking night" : "") : "", company: many ? employerName(employerId(s, state.cfg), state.cfg) : "", place: (s.users || []).join(", "), paid: s.dayHours == null ? "" : Number(s.dayHours) + (s.wakingNight ? Number(s.wakeHours) || 0 : 0) });
+      });
+      else if (hd) lines.push({ ...base, holiday: hd });
+      else if (payPeriod) lines.push({ ...base, off: true });
+    });
+    const name = (state.cfg.name || "").trim(), er = onlyEmp ? usualRates({ employer: coViewId() }, state.cfg) : usualRates({}, state.cfg);
+    const file = `Timesheet_${(name || "worker").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "")}_${ymd(p.start)}_to_${ymd(p.end)}`;
+    return { p, payPeriod, t: sm.t, count, lines, holH: Math.round(holH * 100) / 100, name, file, many, onlyEmp, er, company: !many ? "" : onlyEmp ? employerName(coViewId(), state.cfg) : "All companies", oneRate: !many || onlyEmp };
+  }
+  function csv(d) {
     // quote every text cell; Excel runs a cell starting with = + - or @ as a formula, so those get a leading '
     const q = v => { let t = String(v ?? ""); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
-    const name = (state.cfg.name || "").trim();
-    const head = [["Employee", q(name || "Not set")], ["Role", q(state.cfg.role || "")],
-    ...(hasOthers(state.cfg) ? [["Company", q(onlyEmp ? employerName(coViewId(), state.cfg) : "All companies")]] : []),
-    ["Pay period", `${ymd(p.start)} to ${ymd(p.end)}`], ["Hourly rate", er.rate], ["Sleep-in rate", er.sleepRate], []].map(r => r.join(","));
-    const lines = [...head, ["Date", "Day", "Shift", "Start", "Finish", "Workplace", "Sleep-in", "Paid hours", "Break", "Net hours", "Hourly pay", "Sleep-in pay", "Total", "Notes"].join(",")];
-    const holD = !onlyEmp || coViewId() === MAIN ? holidayDays() : new Map(); let holH = 0;
-    sm.rows.forEach(r => { const s = r.s, c = r.c, hd = holD.get(r.key); if (hd) holH += hd.hours;
-      if (hd && !s) { lines.push([r.key, fmt(r.date, { weekday: "short" }), "Holiday", "", "", hd.status === "pending" ? "Holiday (waiting for approval)" : "Holiday", "", "", "", hd.hours ? Math.round(hd.hours * 100) / 100 : "", "", "", "", hd.note ? q(hd.note) : ""].join(",")); return; }
-      // one line for each shift on the day
-      (s ? dayParts(s) : [null]).forEach((s, i, all) => { const c = s && all.length > 1 ? calc(s) : r.c;
-      lines.push([r.key, fmt(r.date, { weekday: "short" }), s?.type ? q(s.type + (s.wakingNight ? " + waking night" : "")) : "", s?.start || "", s?.end || "", s ? q([empTag(s), ...(s.users || [])].filter(Boolean).join(" · ")) : "Day off", s ? (s.sleepIn ? "Y" : "N") : "", s?.dayHours == null ? "" : Number(s.dayHours) + (s.wakingNight ? Number(s.wakeHours) || 0 : 0), s?.breakHrs ?? "", c ? c.net : "", c ? c.hourly.toFixed(2) : "", c ? c.sleep.toFixed(2) : "", c ? c.total.toFixed(2) : "", s?.notes ? q(s.notes) : ""].join(",")); }); });
-    lines.push(["TOTAL", "", "", "", "", "", sm.t.sleepIns, sm.t.dayHours, sm.t.breaks, sm.t.net, sm.t.hourly.toFixed(2), sm.t.sleep.toFixed(2), sm.t.gross.toFixed(2), ""].join(","));
-    if (holH) lines.push(["HOLIDAY HOURS", "", "", "", "", "", "", "", "", Math.round(holH * 100) / 100, "", "", "", "Not in the total above"].join(","));
-    return { text: lines.join("\n"), name: `Timesheet_${(name || "worker").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "")}_${ymd(p.start)}_to_${ymd(p.end)}.csv` };
+    const co = v => (d.many ? [v] : []);
+    const head = [["Employee", q(d.name || "Not set")], ["Role", q(state.cfg.role || "")], ...(d.many ? [["Company", q(d.company)]] : []),
+    [d.payPeriod ? "Pay period" : "Dates", rangeText(d.p)], ...(d.oneRate ? [["Hourly rate", d.er.rate], ["Sleep-in rate", d.er.sleepRate]] : []), []].map(r => r.join(","));
+    const out = [...head, ["Date", "Day", "Shift", "Start", "Finish", ...co("Company"), "Workplace", "Sleep-in", "Paid hours", "Break", "Net hours", "Hourly pay", "Sleep-in pay", "Total", "Notes"].join(",")];
+    d.lines.forEach(l => {
+      if (l.holiday) return out.push([l.date, l.day, "Holiday", "", "", ...co(""), l.holiday.status === "pending" ? "Holiday (waiting for approval)" : "Holiday", "", "", "", l.holiday.hours ? Math.round(l.holiday.hours * 100) / 100 : "", "", "", "", l.holiday.note ? q(l.holiday.note) : ""].join(","));
+      if (l.off) return out.push([l.date, l.day, "", "", "", ...co(""), "Day off", "", "", "", "", "", "", "", ""].join(","));
+      const s = l.s, c = l.c;
+      out.push([l.date, l.day, l.shift ? q(l.shift) : "", s.start || "", s.end || "", ...co(q(l.company)), q(l.place), s.sleepIn ? "Y" : "N", l.paid, s.breakHrs ?? "", c.net, c.hourly.toFixed(2), c.sleep.toFixed(2), c.total.toFixed(2), s.notes ? q(s.notes) : ""].join(","));
+    });
+    const t = d.t;
+    out.push(["TOTAL", "", "", "", "", ...co(""), "", t.sleepIns, t.dayHours, t.breaks, t.net, t.hourly.toFixed(2), t.sleep.toFixed(2), t.gross.toFixed(2), ""].join(","));
+    if (d.holH) out.push(["HOLIDAY HOURS", "", "", "", "", ...co(""), "", "", "", "", d.holH, "", "", "", "Not in the total above"].join(","));
+    return out.join("\n");
   }
-  $("#csvBtn").onclick = async () => {
-    track.event("export_timesheet");
-    if (!state.downloads) { toast("Downloads aren't available in this view"); return; }
-    const f = csv();
-    try { await state.downloads.save({ filename: f.name, data: f.text }); } catch (e) { if (e?.code !== "cancelled") toast("The file wasn't saved"); }
-  };
+  function pdf(d) {
+    const day = k => fmt(k, { day: "numeric", month: "short", year: "numeric" }), co = v => (d.many ? [v] : []), t = d.t;
+    const cols = [{ label: "Date", width: 2.3 }, { label: "Shift", width: 2.6 }, { label: "Start", width: 1 }, { label: "Finish", width: 1 }, ...co({ label: "Company", width: 2 }), { label: "Workplace", width: 2 },
+    { label: "Break", width: 0.9, right: true }, { label: "Hours", width: 0.9, right: true }, { label: "Hourly pay", width: 1.4, right: true }, { label: "Sleep-in", width: 1.2, right: true }, { label: "Total", width: 1.4, right: true }];
+    const rows = d.lines.filter(l => !l.off).map(l => {
+      const date = `${l.day} ${day(l.on)}`;
+      if (l.holiday) return [date, l.holiday.status === "pending" ? "Holiday (not approved yet)" : "Holiday", "", "", ...co(""), "", "", l.holiday.hours ? hrs(l.holiday.hours) : "", "", "", ""];
+      const s = l.s, c = l.c;
+      return [date, l.shift || (s.sleepIn ? "Sleep-in" : "Shift"), s.start || "", s.end || "", ...co(l.company), l.place, s.breakHrs ? hrs(s.breakHrs) : "", hrs(c.net), gbp(c.hourly), c.sleep ? gbp(c.sleep) : "", gbp(c.total)];
+    });
+    return tablePDF({
+      title: "Timesheet", cols, rows,
+      meta: [[d.name || "Name not set", state.cfg.role].filter(Boolean).join(" · "), ...(d.many ? [d.company] : []), `${day(d.p.start)} to ${day(d.p.end)}`],
+      totals: ["Total", `${d.count} shift${d.count === 1 ? "" : "s"}`, "", "", ...co(""), "", hrs(t.breaks), hrs(t.net), gbp(t.hourly), gbp(t.sleep), gbp(t.gross)],
+      notes: ["Pay is before tax and deductions.", ...(d.holH ? [`Holiday hours (${hrs(d.holH)}) are not in the total.`] : []), "Made with Shiftbuck."]
+    });
+  }
+  // the line under the period: what the file will hold
+  function dlSummary() {
+    const custom = $("#dlRange").value === "custom";
+    document.querySelectorAll(".dlcustom").forEach(el => { el.hidden = !custom; });
+    const d = dlData(), none = !d.error && !d.count && !d.holH;
+    $("#dlSum").textContent = d.error ? d.error : `${fmt(d.p.start, { day: "numeric", month: "short", year: "numeric" })} to ${fmt(d.p.end, { day: "numeric", month: "short", year: "numeric" })}: ${none ? "no shifts" : `${d.count} shift${d.count === 1 ? "" : "s"}, ${hrs(d.t.net)} paid hours, ${gbp(d.t.gross)} before tax`}${d.company ? ` (${d.company})` : ""}.`;
+    ["#pdfBtn", "#csvBtn", "#copyBtn"].forEach(id => { $(id).disabled = !!d.error || none; });
+  }
+  $("#dlRange").addEventListener("change", () => {
+    if ($("#dlRange").value === "custom" && !$("#dlFrom").value) { $("#dlFrom").value = ymd(curPeriod().start); $("#dlTo").value = todayStr; $("#dlFrom").dispatchEvent(new Event("input", { bubbles: true })); $("#dlTo").dispatchEvent(new Event("input", { bubbles: true })); }
+    dlSummary();
+  });
+  ["#dlFrom", "#dlTo"].forEach(id => $(id).addEventListener("change", dlSummary));
+  async function download(format) {
+    const d = dlData(); if (d.error) return toast(d.error);
+    track.event("export_timesheet", { format });
+    if (!state.downloads) return toast("Downloads aren't available in this view");
+    try { await state.downloads.save({ filename: `${d.file}.${format}`, data: format === "pdf" ? new Blob([pdf(d)], { type: "application/pdf" }) : csv(d) }); }
+    catch (e) { if (e?.code !== "cancelled") toast("The file wasn't saved"); }
+  }
+  $("#csvBtn").onclick = () => download("csv");
+  $("#pdfBtn").onclick = () => download("pdf");
   // Full JSON backup: every shift, setting, plan and spending record (also the hand-off format for a future GitHub build)
   $("#backupBtn").onclick = async () => {
     if (!state.downloads) { toast("Downloads aren't available in this view"); return; }
@@ -1287,8 +1349,9 @@ import "./scene.js";
     try { await state.downloads.save({ filename: `Shiftbuck_backup_${todayStr}.json`, data: JSON.stringify(data, null, 2) }); } catch (e) { if (e?.code !== "cancelled") toast("The backup wasn't saved"); }
   };
   $("#copyBtn").onclick = async () => {
-    const p = curPeriod(), t = sheetSm(p).t, onlyEmp = hasOthers(state.cfg) && coViewId() !== "all";
-    const txt = `Timesheet – ${state.cfg.name || ""} (${state.cfg.role})${onlyEmp ? ` · ${employerName(coViewId(), state.cfg)}` : ""}\nPay period: ${fmt(p.start, { day: "numeric", month: "short" })} – ${fmt(p.end, { day: "numeric", month: "short", year: "numeric" })}\nShifts: ${t.shifts}\nNet hours: ${hrs(t.net)} × ${gbp(state.cfg.hourlyRate)} = ${gbp(t.hourly)}\nSleep-ins: ${t.sleepIns} × ${gbp(state.cfg.sleepInRate)} = ${gbp(t.sleep)}\nGross pay: ${gbp(t.gross)}`;
+    const d = dlData(); if (d.error) return toast(d.error);
+    const t = d.t, day = k => fmt(k, { day: "numeric", month: "short", year: "numeric" });
+    const txt = `Timesheet – ${d.name} (${state.cfg.role})${d.onlyEmp ? ` · ${d.company}` : ""}\n${d.payPeriod ? "Pay period" : "Dates"}: ${day(d.p.start)} – ${day(d.p.end)}\nShifts: ${d.count}\nNet hours: ${hrs(t.net)}${d.oneRate ? ` × ${gbp(d.er.rate)}` : ""} = ${gbp(t.hourly)}\nSleep-ins: ${t.sleepIns}${d.oneRate ? ` × ${gbp(d.er.sleepRate)}` : ""} = ${gbp(t.sleep)}\nGross pay: ${gbp(t.gross)}`;
     try { await navigator.clipboard.writeText(txt); toast("Summary copied"); } catch (e) { toast("Copy isn't available here"); }
   };
 
@@ -1739,7 +1802,7 @@ import "./scene.js";
       const p = periodFor(parse(key)), t = summarise(p).t, ended = ymd(p.end) < todayStr;
       kick = ended ? `Your pay period ended on ${fmt(p.end, { day: "numeric", month: "long" })}` : `Your pay period ends on ${fmt(p.end, { day: "numeric", month: "long" })}`;
       fig = gbp(t.gross); title = `Worked out from ${t.shifts} shift${t.shifts === 1 ? "" : "s"}, to the penny`;
-      txt = "Check it against your payslip when it comes. Add the payslip in Stats → Take-home and Shiftbuck compares every line.";
+      txt = "Check it against your payslip when it comes. Add the payslip in Stats → Money and Shiftbuck compares every line.";
       fact(`${hrs(t.net)} hrs`, "paid hours, after unpaid breaks");
       if (t.sleepIns) fact(String(t.sleepIns), `sleep-in${t.sleepIns === 1 ? "" : "s"}, worth ${gbp(t.sleep)}`);
       if (t.breaks) fact(`${hrs(t.breaks)} hrs`, `of unpaid breaks, worth ${gbp(t.breaks * state.cfg.hourlyRate)}`);
@@ -3237,7 +3300,7 @@ import "./scene.js";
 
 
   // ---------- boot ----------
-  try { state.pane = localStorage.getItem("sb.pane") || "earnings"; const st = localStorage.getItem("sb.start"), v = st === "overview" || st === "stats" ? st : localStorage.getItem("sb.view"); if (v && v !== "log") show(v); } catch (e) { }
+  try { state.pane = localStorage.getItem("sb.pane") || "reports"; state.pane = (PANE_ALIAS[state.pane] || [state.pane])[0]; const st = localStorage.getItem("sb.start"), v = st === "overview" || st === "stats" ? st : localStorage.getItem("sb.view"); if (v && v !== "log") show(v); } catch (e) { }
   if (!document.body.dataset.view) document.body.dataset.view = state.view || "overview"; // so the bottom menu highlights the first screen too
   openLog(todayStr, "new"); fillSettings(); render();
   // Draw the charts again when their width changes: a screen or pane opening (hidden charts have no width), a phone turning, a window resizing
