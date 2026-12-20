@@ -28,12 +28,20 @@ window.SHIFTBOOK_CONFIG = {
   // Community: false shows "Coming soon" (with messages to the Shiftbuck team still working). Set to true to open
   // posts, spaces and messages between carers.
   communityOpen: false,
-  // Support Shiftbuck, paid inside the app: Stripe's publishable key (Stripe → Developers → API keys, "pk_live_..." or
-  // "pk_test_..."; safe to publish). People tap an amount, then Apple Pay, Google Pay or a card, without leaving the page.
-  // It also needs STRIPE_SECRET_KEY set in Vercel for api/support-intent.js. See docs/support-payments.md.
-  stripePublishableKey: "",
-  supportAmounts: [2, 3, 5, 10], // pounds, shown as buttons; "Other" takes any amount from £1 to £100
-  // Or, without the key above, a payment page to send people to (for example a Stripe Payment Link,
-  // https://buy.stripe.com/...). With neither, the support card and the prompts stay hidden.
+  // Support Shiftbuck, paid inside the app: Paystack's public key (Paystack → Settings → API Keys & Webhooks,
+  // "pk_test_..." or "pk_live_..."; safe to publish). People tap an amount, then pay in Paystack's checkout over the page.
+  // No secret key is needed for tips. See docs/support-payments.md.
+  paystackPublicKey: "pk_test_42dbe5aa730fda54d0ba5d6dbc98cba24953f908",
+  // A pk_test_ key never shows on shiftbuck.com itself, only on preview deployments and localhost, so test payments
+  // can't reach real people.
+  // Must be turned on in the Paystack account. NGN for now: on 2026-12-21 Paystack refused USD ("Currency not supported
+  // by merchant"). Once USD is on, switch to "USD" with amounts like [3, 5, 10, 20].
+  supportCurrency: "NGN",
+  supportAmounts: [1000, 2000, 5000, 10000], // in supportCurrency, shown as buttons; "Other" takes $1 to $100 (₦500 to ₦100,000)
+  // Paystack needs an email for every payment and sends the receipt there. Someone signed in with a phone number has
+  // none, so this one is used instead.
+  supportEmailFallback: "tips@shiftbuck.com",
+  // Or, without the key above, a payment page to send people to (for example a Paystack Payment Page,
+  // https://paystack.shop/pay/...). With neither, the support card and the prompts stay hidden.
   supportUrl: ""
 };

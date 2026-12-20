@@ -1,68 +1,51 @@
 # Turning on "Support Shiftbuck" payments
 
-People pay inside the app. They tap an amount (£2, £3, £5, £10 or their own), then Apple Pay or Google Pay, and confirm in their phone's own payment sheet. The page never changes. If the device has neither wallet, a card form shows in the same place.
+People pay inside the app. They tap an amount ($3, $5, $10, $20 or their own), then **Pay**, and Paystack's checkout opens over the page. They pay by card there, and it closes when they're done.
 
-Until the two keys below are set, nothing about payments shows in the app.
+Tips use only Paystack's **public** key. Nothing goes in Vercel, and there's no server code for them.
 
 ## What you need
 
-- A Stripe account for WesByte Systems.
-- About 20 minutes.
+- Access to WesByte Systems' Paystack account (Developer is enough).
+- About 10 minutes.
 
-## 1. Create the Stripe account
+## 1. Check which currencies the account can take
 
-1. Sign up at <https://dashboard.stripe.com/register> and choose the United Kingdom.
-2. Under **Settings → Business**, enter WesByte Systems' details and the bank account for payouts.
-3. Under **Settings → Public details**, set:
-   - the **statement descriptor** to `SHIFTBUCK`, which is what people see on their bank statement
-   - a support email
-4. To email a receipt after each payment, go to **Settings → Customer emails** and turn on **Successful payments**. This is optional.
+The app charges in US dollars, because most people using it are in the UK and Paystack can't charge in pounds. UK cards pay in dollars fine; their bank converts to pounds.
 
-## 2. Allow Apple Pay and Google Pay on shiftbuck.com
+1. In the Paystack dashboard, look for the currency switcher next to the balance, and under **Settings → Preferences** for the currencies the account accepts.
+2. If USD isn't there, the account owner asks Paystack support to turn on USD payments. Nigerian accounts usually need a dollar (domiciliary) bank account for the payouts.
+3. Until USD is on, either set `supportCurrency: "NGN"` in `app/src/config.js` to test in naira, or try a test payment: if USD is off, Paystack's checkout says "Currency not supported by merchant". On 2026-12-21 that is what it said, so the app is set to NGN for now.
 
-1. Go to **Settings → Payment methods** and check that **Cards**, **Apple Pay** and **Google Pay** are on.
-2. Go to **Settings → Payment method domains** and add `shiftbuck.com`. Add `www.shiftbuck.com` too if the site answers there.
-3. Do this in both **test mode** and **live mode**.
+## 2. The keys
 
-Without this step, Apple Pay won't appear.
-
-## 3. Get the two keys
-
-Find them in **Developers → API keys**.
+Find them in **Settings → API Keys & Webhooks**.
 
 | Key | Looks like | Where it goes | Safe to publish? |
 |---|---|---|---|
-| Publishable key | `pk_live_...` | `stripePublishableKey` in `app/src/config.js` | Yes |
-| Secret key | `sk_live_...` | Vercel only, as `STRIPE_SECRET_KEY` | **Never.** Not in code, not in chat, not in config.js |
+| Public key | `pk_test_...` / `pk_live_...` | `paystackPublicKey` in `app/src/config.js` | Yes |
+| Secret key | `sk_test_...` / `sk_live_...` | Not used for tips. Later, Vercel only as `PAYSTACK_SECRET_KEY` | **Never.** Not in code, not in chat |
 
-## 4. Put the secret key in Vercel
+## 3. Test
 
-1. Open Vercel, then **Project → Settings → Environment Variables**.
-2. Add `STRIPE_SECRET_KEY`. Give the **Production** environment the `sk_live_...` key, and **Preview** the `sk_test_...` key.
-3. Redeploy so the function picks it up.
+The test key is in `config.js` now, so no real money moves. A `pk_test_` key only switches tips on for preview deployments and localhost, never on shiftbuck.com itself, so this is safe to merge.
 
-This key is what lets `api/support-intent.js` start payments. It only accepts amounts from £1 to £100.
+1. Open the support sheet: on a laptop at least 1100px wide, use **Support Shiftbuck** in the side menu. On narrower screens, use **Settings → Support Shiftbuck**.
+2. Pick an amount and tap **Pay**.
+3. Use Paystack's test card `4084 0840 8408 4081`, CVV `408`, any future expiry date.
+4. The sheet should come back with "Thank you for the ₦2,000", and the payment shows under **Transactions** in the dashboard, in test mode.
 
-## 5. Test before going live
+## 4. Go live
 
-1. On a preview deployment, put the **test** publishable key (`pk_test_...`) in `stripePublishableKey`.
-2. Open the support sheet: on a laptop at least 1100px wide, use **Support Shiftbuck** in the side menu. On narrower screens, use **Settings → Support Shiftbuck**.
-3. Pay with Stripe's test card `4242 4242 4242 4242`, any future date and any CVC. Test mode accepts this card.
-4. To check that card payments needing a bank check work, use `4000 0025 0000 3155`. The bank check appears in a pop-up and the payment finishes in place.
-5. The payment should show in **Payments** in the Stripe dashboard, in test mode.
+1. The account must be activated (business documents approved by Paystack).
+2. Put the `pk_live_...` key in `paystackPublicKey` in `app/src/config.js`.
+3. Merge the change.
 
-## 6. Go live
-
-1. Put the `pk_live_...` key in `stripePublishableKey` in `app/src/config.js`.
-2. Merge the change.
-
-The amount buttons are set by `supportAmounts` in the same file.
+The amount buttons are set by `supportAmounts` and the currency by `supportCurrency`, in the same file.
 
 ## Costs
 
-Stripe charges **1.5% + 20p** for each standard UK card payment, including Apple Pay and Google Pay. There's no monthly fee. A £3 payment leaves about £2.75.
-
-Small amounts lose the most to the fixed 20p. That's why the buttons start at £2.
+Paystack takes a percentage of each payment, higher for international cards (most UK cards). Check the current rates at <https://paystack.com/pricing> for the account's country before setting the smallest amount.
 
 ## Words to use
 
@@ -70,7 +53,6 @@ WesByte Systems isn't a charity. So the app says "support" and "payment", not "d
 
 ## Where the code is
 
-- `app/src/support-pay.js`: the amount buttons and the Stripe Express Checkout (Apple Pay and Google Pay). It falls back to Stripe's card form.
-- `api/support-intent.js`: the Vercel function that creates each payment with the secret key.
+- `app/src/support-pay.js`: the amount buttons and opening Paystack's checkout.
 - `app/src/app.js`, section "support Shiftbuck": when the prompt shows and what it says.
-- `vercel.json` and the `<meta>` policy in `app/index.html`: they allow Stripe's script and frames, and the `payment` permission.
+- `vercel.json` and the `<meta>` policy in `app/index.html`: they allow Paystack's script and checkout frame, and the `payment` permission.
