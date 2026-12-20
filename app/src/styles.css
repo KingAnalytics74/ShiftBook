@@ -1737,7 +1737,7 @@ body.cmsoon #cmMsgs #cmThread:not([hidden]) .cmbubbles{min-height:320px}
 }
 
 /* ================= support: paying inside the sheet =================
-   Amount chips, then the Apple Pay / Google Pay button (Stripe's), then a card form only if the device has no wallet. */
+   Amount chips, then one Pay button that opens Paystack's checkout over the page. */
 .supgrab{display:none}
 .paybox{display:flex;flex-direction:column;gap:12px;margin:2px 0 14px}
 .payamts{display:grid;grid-template-columns:repeat(auto-fit,minmax(56px,1fr));gap:8px}
@@ -1754,18 +1754,10 @@ body.cmsoon #cmMsgs #cmThread:not([hidden]) .cmbubbles{min-height:320px}
 .payin span{font:700 18px/1 var(--f-display);color:var(--muted)}
 .payin input{flex:1;min-width:0;border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;font:700 18px/1 var(--f-display);color:var(--ink);outline:none}
 .paybox.invalid .payin{border-color:var(--amber)}
-.paywallet{min-height:48px;border-radius:12px}
-.paywallet[aria-busy="true"]{display:flex;align-items:center;justify-content:center;background:var(--sunk);color:var(--muted);font-size:14px;position:relative;overflow:hidden}
-.paywallet[aria-busy="true"]::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent);transform:translateX(-100%);animation:payshim 1.2s ease-in-out infinite}
-:root[data-theme="dark"] .paywallet[aria-busy="true"]::after{background:linear-gradient(90deg,transparent,rgba(255,255,255,.08),transparent)}
-@keyframes payshim{to{transform:translateX(100%)}}
-.paybox.invalid .paywallet{opacity:.45;pointer-events:none}
-.paycard{display:flex;flex-direction:column;gap:12px}
-.paycard .btn{width:100%}
-.paycardlink{align-self:center;color:var(--muted)}
+#payGo{width:100%}
 .paybox.busy{pointer-events:none}
-.paybox.busy .payamts,.paybox.busy .paywallet{opacity:.6}
-.paybox.busy #payCardGo::before{content:"";display:inline-block;width:15px;height:15px;margin-right:10px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:wspin .7s linear infinite}
+.paybox.busy .payamts{opacity:.6}
+.paybox.busy #payGo::before{content:"";display:inline-block;width:15px;height:15px;margin-right:10px;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:wspin .7s linear infinite}
 #payMsg{margin:0}
 .supdlg.paying .supask{margin-bottom:12px}
 .supfoot{display:flex;flex-direction:column;align-items:stretch}

@@ -33,7 +33,7 @@ import { FIXED_SHIFTS, checkShiftName, paidFor, workKind } from "./core/shiftNam
 import { mountAreaPicker } from "./area-picker.js";
 import "./timepicker.js";
 import { dragSheet, swipeTabs, swipePages } from "./fluid.js";
-import { createPay } from "./support-pay.js";
+import { createPay, moneyIn } from "./support-pay.js";
 import "./datepicker.js";
 import "./scene.js";
 
@@ -1736,15 +1736,15 @@ import "./scene.js";
   }
 
   // ---------- support Shiftbuck ----------
-  // Pay inside the app (config.stripePublishableKey: amounts, then Apple Pay, Google Pay or a card, in this sheet; see
-  // src/support-pay.js and api/support-intent.js), or, failing that, a payment page link (config.supportUrl). With neither,
+  // Pay inside the app (config.paystackPublicKey: amounts in this sheet, then Paystack's checkout over the page; see
+  // src/support-pay.js), or, failing that, a payment page link (config.supportUrl). With neither,
   // none of this shows.
   // The prompt comes up after a payslip check, or in the last days of a pay period (and the first days of the next) once a few
   // shifts are logged. At most once for each period and each payslip, and not within 3 weeks of the last one unless a payslip
   // check has just found money missing. It only claims money Shiftbuck actually spotted: the amount logged shifts came to above
   // a saved payslip. "Don't ask me again" stops it; paying (or following the link) pauses it for six months.
   const SUPCFG = window.SHIFTBOOK_CONFIG || {};
-  const SUPPORT_URL = SUPCFG.supportUrl || "", PAY_PK = SUPCFG.stripePublishableKey || "", SUPPORT_ON = !!(PAY_PK || SUPPORT_URL);
+  const SUPPORT_URL = SUPCFG.supportUrl || "", PAY_PK = (k => k && !(k.startsWith("pk_test_") && /(^|\.)shiftbuck\.com$/.test(location.hostname)) ? k : "")(SUPCFG.paystackPublicKey || ""), SUPPORT_ON = !!(PAY_PK || SUPPORT_URL);
   const supGet = () => { try { return JSON.parse(localStorage.getItem("sb.support") || "{}"); } catch (e) { return {}; } };
   const supSet = o => { try { localStorage.setItem("sb.support", JSON.stringify({ ...supGet(), ...o })); } catch (e) { } };
   const DAY = 864e5;
@@ -1814,7 +1814,7 @@ import "./scene.js";
   }
   // the sheet: what Shiftbuck did (from a prompt) or a plain ask (from a Support button), then the way to pay
   let payer = null;
-  const penceTxt = p => "£" + (p % 100 ? (p / 100).toFixed(2) : String(p / 100));
+  const PAY_CUR = (SUPCFG.supportCurrency || "USD").toUpperCase();
   function openSheet({ kick = "", fig = "", title, txt, facts = "", prompt }) {
     $("#supKick").textContent = kick; $("#supKick").hidden = !kick; $("#supTitle").textContent = title; $("#supTxt").textContent = txt;
     $("#supFig").textContent = fig; $("#supFig").hidden = !fig;
@@ -1826,20 +1826,21 @@ import "./scene.js";
     supDlg.returnValue = ""; supDlg.showModal();
     if (PAY_PK) {
       if (!payer) payer = createPay({
-        box: $("#payBox"), amts: $("#payAmts"), otherRow: $("#payOtherRow"), other: $("#payOther"), wallet: $("#payWallet"),
-        cardBox: $("#payCardBox"), cardEl: $("#payCardEl"), cardGo: $("#payCardGo"), cardShow: $("#payCardShow"), msg: $("#payMsg")
+        box: $("#payBox"), amts: $("#payAmts"), otherRow: $("#payOtherRow"), other: $("#payOther"), otherSign: $("#payOtherSign"),
+        otherHint: $("#payOtherHint"), go: $("#payGo"), msg: $("#payMsg")
       }, {
-        pk: PAY_PK, endpoint: SUPCFG.supportEndpoint || "/api/support-intent", amounts: SUPCFG.supportAmounts, start: 3,
-        returnUrl: location.origin + location.pathname + "?support=thanks",
-        dark: () => document.documentElement.dataset.theme === "dark", onPaid: paid
+        pk: PAY_PK, currency: PAY_CUR, amounts: SUPCFG.supportAmounts, start: (SUPCFG.supportAmounts || [])[1],
+        email: () => { const u = window.SBAuth && SBAuth.user; return (u && u.email) || SUPCFG.supportEmailFallback || "tips@shiftbuck.com"; },
+        away: on => { if (on) { supDlg.dataset.away = "1"; supDlg.close("paying"); } else { delete supDlg.dataset.away; if (!supDlg.open) supDlg.showModal(); } },
+        onPaid: paid
       });
       payer.reset(); payer.open();
     }
   }
-  function paid(pence) {
-    const st = supGet(); supSet({ gave: Date.now(), paid: (st.paid || 0) + pence });
+  function paid(amount) {
+    const st = supGet(); supSet({ gave: Date.now(), paid: (st.paid || 0) + amount, cur: PAY_CUR });
     ["#supAbout", "#supAsk", "#payBox", "#supFoot", "#supFine"].forEach(s => { $(s).hidden = true; });
-    $("#payDoneHead").textContent = `Thank you for the ${penceTxt(pence)}`;
+    $("#payDoneHead").textContent = `Thank you for the ${moneyIn(PAY_CUR, amount)}`;
     $("#payDone").hidden = false; $("#payDone").focus();
   }
   function openAsk() {
@@ -1848,7 +1849,7 @@ import "./scene.js";
       title: "Support Shiftbuck", prompt: false,
       fig: sp.total >= 1 ? gbp(sp.total) : "",
       kick: sp.total >= 1 ? "Spotted on your payslips in the last year" : "",
-      txt: "Shiftbuck has no adverts and never sells your data. Pick an amount and pay with Apple Pay, Google Pay or a card, right here."
+      txt: "Shiftbuck has no adverts and never sells your data. Pick an amount and pay by card, right here."
     });
   }
   // end of a pay period: the last 3 days of this one, or the first 5 of the next, once at least 4 shifts are logged
@@ -1878,16 +1879,6 @@ import "./scene.js";
     const b = e.target.closest("[data-support]"); if (!b || !SUPPORT_ON) return;
     if (PAY_PK) openAsk(); else openLink();
   });
-  // back from a card payment that needed a bank check (3-D Secure) on another page
-  try {
-    const q = new URLSearchParams(location.search);
-    if (q.get("support") === "thanks") {
-      if (q.get("redirect_status") === "succeeded") { supSet({ gave: Date.now() }); setTimeout(() => toast("Thank you. Your payment went through."), 600); }
-      else if (q.get("redirect_status")) setTimeout(() => toast("The payment didn't go through. Nothing was taken."), 600);
-      ["support", "payment_intent", "payment_intent_client_secret", "redirect_status"].forEach(k => q.delete(k));
-      history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash);
-    }
-  } catch (e) { }
 
   // ---------- payslip check ----------
   // A payslip is stored against the Shiftbuck pay period it covers (doc id = period start date).
