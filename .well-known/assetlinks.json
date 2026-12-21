@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.shiftbuck.app",
+      "sha256_cert_fingerprints": ["8C:7C:38:72:CB:18:3D:1B:0D:E7:AE:33:2A:1E:D9:2F:B5:6B:B4:1C:A6:D7:23:F9:2E:1C:54:A5:FE:7C:9E:12"]
+    }
+  }
+]

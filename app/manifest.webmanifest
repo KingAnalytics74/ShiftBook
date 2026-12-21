@@ -1,0 +1,19 @@
+{
+  "name": "Shiftbuck",
+  "short_name": "Shiftbuck",
+  "description": "Know your pay before payday: log shifts, see what they pay, and check your payslip.",
+  "id": "/app/",
+  "start_url": "/app/",
+  "scope": "/app/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#3E4095",
+  "theme_color": "#3E4095",
+  "lang": "en-GB",
+  "categories": ["finance", "productivity"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
