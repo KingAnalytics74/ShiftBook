@@ -1,0 +1,46 @@
+{
+  "packageId": "com.shiftbuck.app",
+  "host": "shiftbuck.com",
+  "name": "Shiftbuck",
+  "launcherName": "Shiftbuck",
+  "display": "standalone",
+  "themeColor": "#3E4095",
+  "themeColorDark": "#101233",
+  "navigationColor": "#3E4095",
+  "navigationColorDark": "#101233",
+  "navigationDividerColor": "#3E4095",
+  "navigationDividerColorDark": "#101233",
+  "backgroundColor": "#3E4095",
+  "enableNotifications": false,
+  "startUrl": "/app/",
+  "iconUrl": "https://shiftbuck.com/app/icons/icon-512.png",
+  "maskableIconUrl": "https://shiftbuck.com/app/icons/icon-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "~/.shiftbuck-android/shiftbuck.keystore",
+    "alias": "shiftbuck"
+  },
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-core",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://shiftbuck.com/",
+  "minSdkVersion": 24,
+  "orientation": "portrait",
+  "fingerprints": [],
+  "additionalTrustedOrigins": [
+    "www.shiftbuck.com"
+  ],
+  "retainedBundles": [],
+  "protocolHandlers": [],
+  "fileHandlers": [],
+  "launchHandlerClientMode": "navigate-existing",
+  "displayOverride": []
+}

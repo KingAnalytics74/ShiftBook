@@ -5,3 +5,10 @@ dist/
 *.log
 .DS_Store
 Shiftbook_backup_*.jsonShiftbuck_backup_*.json
+
+# Android build output and keys (the signing key lives outside the repo, in ~/.shiftbuck-android)
+android/**/build/
+android/.gradle/
+android/local.properties
+*.keystore
+*.jks

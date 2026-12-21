@@ -12,3 +12,6 @@ SECURITY.md
 .env.example
 app/tests/
 app/package.json
+
+# Android app (the APK wrapper): its source stays in the repository; only the built APK under download/ is published.
+android/
