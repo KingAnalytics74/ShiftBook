@@ -1744,18 +1744,11 @@ import "./scene.js";
   // check has just found money missing. It only claims money Shiftbuck actually spotted: the amount logged shifts came to above
   // a saved payslip. "Don't ask me again" stops it; paying (or following the link) pauses it for six months.
   const SUPCFG = window.SHIFTBOOK_CONFIG || {};
-  // A test key (pk_test_) takes no real money. On shiftbuck.com it stays off unless the tab was opened with ?testpay=1
-  // (?testpay=0 turns it off again); previews and local copies always have it. The sheet then says the payment is fake.
+  // A test key (pk_test_) takes no real money. It still shows everywhere, but the sheet says the payment is fake and
+  // that support payments are still being built, and shiftbuck.com never pops the prompt up by itself while it's a test.
   const LIVE_SITE = /(^|\.)shiftbuck\.com$/.test(location.hostname);
   const TEST_PAY = /^pk_test_/.test(SUPCFG.paystackPublicKey || "");
-  const TEST_ASKED = (() => {
-    try {
-      const q = new URLSearchParams(location.search).get("testpay");
-      if (q === "1") sessionStorage.setItem("sb.testpay", "1"); else if (q === "0") sessionStorage.removeItem("sb.testpay");
-      return sessionStorage.getItem("sb.testpay") === "1";
-    } catch (e) { return false; }
-  })();
-  const SUPPORT_URL = SUPCFG.supportUrl || "", PAY_PK = (k => k && !(TEST_PAY && LIVE_SITE && !TEST_ASKED) ? k : "")(SUPCFG.paystackPublicKey || ""), SUPPORT_ON = !!(PAY_PK || SUPPORT_URL);
+  const SUPPORT_URL = SUPCFG.supportUrl || "", PAY_PK = SUPCFG.paystackPublicKey || "", SUPPORT_ON = !!(PAY_PK || SUPPORT_URL);
   const supGet = () => { try { return JSON.parse(localStorage.getItem("sb.support") || "{}"); } catch (e) { return {}; } };
   const supSet = o => { try { localStorage.setItem("sb.support", JSON.stringify({ ...supGet(), ...o })); } catch (e) { } };
   const DAY = 864e5;
@@ -1777,7 +1770,8 @@ import "./scene.js";
   }
   const span = p => `${fmt(p.start, { day: "numeric", month: "short" })} – ${fmt(p.end, { day: "numeric", month: "short" })}`;
   function renderSupport() {
-    const on = SUPPORT_ON; $("#sideSup").hidden = !on; $("#sideSupMini").hidden = !on; $("#supCard").hidden = !on; if (!on) return;
+    const on = SUPPORT_ON; ["#sideSup", "#sideSupMini", "#supCard", "#topSup", "#ovSup"].forEach(s => { $(s).hidden = !on; }); if (!on) return;
+    $("#ovSupTxt").textContent = TEST_PAY ? "Test mode: payments are fake while this is being built. Try it with Paystack's test card." : "No adverts, no selling your data. People who use it keep it going.";
     const sp = spotted();
     $("#sideSupMiniTxt").textContent = sp.total >= 1 ? `${gbp0(sp.total)} spotted on your payslips` : "";
     $("#sideSupHead").textContent = sp.total >= 1 ? `${gbp0(sp.total)} spotted on your payslips` : "No adverts, ever";

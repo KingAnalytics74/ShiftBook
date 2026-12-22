@@ -28,9 +28,9 @@ Find them in **Settings → API Keys & Webhooks**.
 
 ## 3. Test
 
-The test key is in `config.js` now, so no real money moves. A `pk_test_` key only switches tips on for preview deployments and localhost, never on shiftbuck.com itself, so this is safe to merge.
+The test key is in `config.js` now, so no real money moves. No real money moves with a `pk_test_` key.
 
-To let a tester try it on the live site, send them `https://shiftbuck.com/app/?testpay=1`. That turns test payments on for that browser tab only (`?testpay=0` turns them off). The payment sheet then says the payment is fake and that support payments are still being built, and lists Paystack's test card. Test mode never shows the end-of-period prompt on shiftbuck.com, only the Support Shiftbuck buttons.
+With a `pk_test_` key the Support Shiftbuck buttons show everywhere, shiftbuck.com included: the heart in the top bar, a card on Home, the sidebar and Settings → Help and support. The payment sheet says the payment is fake and that support payments are still being built, and lists Paystack's test card. Test mode never pops the end-of-period prompt up by itself on shiftbuck.com.
 
 1. Open the support sheet: on a laptop at least 1100px wide, use **Support Shiftbuck** in the side menu. On narrower screens, use **Settings → Support Shiftbuck**.
 2. Pick an amount and tap **Pay**.
