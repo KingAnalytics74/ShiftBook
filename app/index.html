@@ -1587,6 +1587,10 @@
       <p class="supask" id="supAsk">Shiftbuck has no adverts and never sells your data. If it helped, a one-off payment of any amount keeps it going.</p>
       <!-- Pay here: pick an amount, then Paystack's checkout opens over the page (src/support-pay.js) -->
       <div class="paybox" id="payBox" hidden>
+        <div class="banner warn paytest" id="payTest" role="note" hidden>
+          <b>Test mode: this payment is fake.</b> Paying to support Shiftbuck is still being built, so no real money is taken.
+          Use Paystack's test card <b>4084&nbsp;0840&nbsp;8408&nbsp;4081</b>, any future expiry date, CVV <b>408</b>, PIN <b>0000</b>, OTP <b>123456</b>.
+        </div>
         <div class="payamts" id="payAmts" role="radiogroup" aria-label="Amount"></div>
         <div class="payother" id="payOtherRow" hidden>
           <label for="payOther">Amount</label>

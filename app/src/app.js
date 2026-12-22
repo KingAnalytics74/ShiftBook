@@ -1744,7 +1744,18 @@ import "./scene.js";
   // check has just found money missing. It only claims money Shiftbuck actually spotted: the amount logged shifts came to above
   // a saved payslip. "Don't ask me again" stops it; paying (or following the link) pauses it for six months.
   const SUPCFG = window.SHIFTBOOK_CONFIG || {};
-  const SUPPORT_URL = SUPCFG.supportUrl || "", PAY_PK = (k => k && !(k.startsWith("pk_test_") && /(^|\.)shiftbuck\.com$/.test(location.hostname)) ? k : "")(SUPCFG.paystackPublicKey || ""), SUPPORT_ON = !!(PAY_PK || SUPPORT_URL);
+  // A test key (pk_test_) takes no real money. On shiftbuck.com it stays off unless the tab was opened with ?testpay=1
+  // (?testpay=0 turns it off again); previews and local copies always have it. The sheet then says the payment is fake.
+  const LIVE_SITE = /(^|\.)shiftbuck\.com$/.test(location.hostname);
+  const TEST_PAY = /^pk_test_/.test(SUPCFG.paystackPublicKey || "");
+  const TEST_ASKED = (() => {
+    try {
+      const q = new URLSearchParams(location.search).get("testpay");
+      if (q === "1") sessionStorage.setItem("sb.testpay", "1"); else if (q === "0") sessionStorage.removeItem("sb.testpay");
+      return sessionStorage.getItem("sb.testpay") === "1";
+    } catch (e) { return false; }
+  })();
+  const SUPPORT_URL = SUPCFG.supportUrl || "", PAY_PK = (k => k && !(TEST_PAY && LIVE_SITE && !TEST_ASKED) ? k : "")(SUPCFG.paystackPublicKey || ""), SUPPORT_ON = !!(PAY_PK || SUPPORT_URL);
   const supGet = () => { try { return JSON.parse(localStorage.getItem("sb.support") || "{}"); } catch (e) { return {}; } };
   const supSet = o => { try { localStorage.setItem("sb.support", JSON.stringify({ ...supGet(), ...o })); } catch (e) { } };
   const DAY = 864e5;
@@ -1777,7 +1788,7 @@ import "./scene.js";
   }
   const supDlg = $("#supDlg");
   function supportPrompt(kind, key) {
-    if (!SUPPORT_ON || !supDlg || !supDlg.showModal || supDlg.open || state.needsSetup || state.view === "log" || document.body.classList.contains("authing")) return false;
+    if (!SUPPORT_ON || (TEST_PAY && LIVE_SITE) || !supDlg || !supDlg.showModal || supDlg.open || state.needsSetup || state.view === "log" || document.body.classList.contains("authing")) return false;
     const st = supGet(), now = Date.now(), seen = st.seen || [], id = kind[0] + ":" + key;
     if (st.never || (st.gave && now - st.gave < 182 * DAY) || seen.includes(id)) return false;
     const F = [], fact = (b, t) => F.push(`<li><b>${b}</b><span>${t}</span></li>`);
@@ -1822,6 +1833,7 @@ import "./scene.js";
     $("#supAsk").hidden = !prompt; $("#supNever").hidden = !prompt; $("#supLater").textContent = prompt ? "Not now" : "Close";
     $("#supAbout").hidden = false; $("#supFoot").hidden = false; $("#supFine").hidden = false; $("#payDone").hidden = true;
     $("#payBox").hidden = !PAY_PK; $("#supLinkActs").hidden = !!PAY_PK;
+    $("#payTest").hidden = !(PAY_PK && TEST_PAY);
     supDlg.classList.toggle("paying", !!PAY_PK);
     supDlg.returnValue = ""; supDlg.showModal();
     if (PAY_PK) {
@@ -1838,9 +1850,10 @@ import "./scene.js";
     }
   }
   function paid(amount) {
-    const st = supGet(); supSet({ gave: Date.now(), paid: (st.paid || 0) + amount, cur: PAY_CUR });
+    if (!TEST_PAY) { const st = supGet(); supSet({ gave: Date.now(), paid: (st.paid || 0) + amount, cur: PAY_CUR }); } // a fake payment pauses nothing
     ["#supAbout", "#supAsk", "#payBox", "#supFoot", "#supFine"].forEach(s => { $(s).hidden = true; });
-    $("#payDoneHead").textContent = `Thank you for the ${moneyIn(PAY_CUR, amount)}`;
+    $("#payDoneHead").textContent = TEST_PAY ? `Test payment of ${moneyIn(PAY_CUR, amount)} worked` : `Thank you for the ${moneyIn(PAY_CUR, amount)}`;
+    $("#payDoneTxt").textContent = TEST_PAY ? "This was a fake payment: no money was taken. Paying to support Shiftbuck is still being built." : "Your payment went through. It keeps Shiftbuck going for every carer and shift worker who uses it.";
     $("#payDone").hidden = false; $("#payDone").focus();
   }
   function openAsk() {

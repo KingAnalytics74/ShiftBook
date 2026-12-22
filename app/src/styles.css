@@ -1740,6 +1740,7 @@ body.cmsoon #cmMsgs #cmThread:not([hidden]) .cmbubbles{min-height:320px}
    Amount chips, then one Pay button that opens Paystack's checkout over the page. */
 .supgrab{display:none}
 .paybox{display:flex;flex-direction:column;gap:12px;margin:2px 0 14px}
+.paytest{font-size:13px;line-height:1.45;margin:0}
 .payamts{display:grid;grid-template-columns:repeat(auto-fit,minmax(56px,1fr));gap:8px}
 .payamts button{min-height:52px;border-radius:14px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);font:700 18px/1 var(--f-display);font-variant-numeric:tabular-nums;cursor:pointer;transition:border-color .15s,background-color .15s,transform .25s var(--m-spring)}
 .payamts button[data-amt="other"]{font-size:14px}
