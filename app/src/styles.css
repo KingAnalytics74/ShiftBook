@@ -1748,9 +1748,11 @@ body.cmsoon #cmMsgs #cmThread:not([hidden]) .cmbubbles{min-height:320px}
 .supgrab{display:none}
 .paybox{display:flex;flex-direction:column;gap:12px;margin:2px 0 14px}
 .paytest{font-size:13px;line-height:1.45;margin:0}
-.payamts{display:grid;grid-template-columns:repeat(auto-fit,minmax(56px,1fr));gap:8px}
-.payamts button{min-height:52px;border-radius:14px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);font:700 18px/1 var(--f-display);font-variant-numeric:tabular-nums;cursor:pointer;transition:border-color .15s,background-color .15s,transform .25s var(--m-spring)}
-.payamts button[data-amt="other"]{font-size:14px}
+/* four amounts in a row and Other under them, on every screen; the figures shrink with the row so "₦10,000" fits a 360px phone */
+.payamts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;container-type:inline-size}
+.payamts button[data-amt="other"]{grid-column:1/-1;min-height:44px}
+.payamts button{min-height:52px;border-radius:14px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);font:700 18px/1 var(--f-display);font-size:clamp(13px,4.6cqi,18px);font-variant-numeric:tabular-nums;white-space:nowrap;padding:0 4px;letter-spacing:-.01em;cursor:pointer;transition:border-color .15s,background-color .15s,transform .25s var(--m-spring)}
+.payamts button[data-amt="other"]{font-size:14px;letter-spacing:0}
 .payamts button[aria-checked="true"]{border-color:var(--brand);background:var(--brand);color:#fff;animation:wpop .4s var(--m-spring)}
 :root[data-theme="dark"] .payamts button[aria-checked="true"]{border-color:var(--hero-accent);background:var(--hero-accent);color:#1B1D4E}
 .payamts button:active{transform:scale(.94)}
@@ -1782,8 +1784,6 @@ body.cmsoon #cmMsgs #cmThread:not([hidden]) .cmbubbles{min-height:320px}
 .paydone .btn{width:100%}
 @media (max-width:559px){
   .supgrab{display:block;width:44px;height:5px;margin:-12px auto 14px;border-radius:999px;background:var(--line);cursor:grab}
-  .payamts{grid-template-columns:repeat(4,1fr)}
-  .payamts button[data-amt="other"]{grid-column:1/-1;min-height:44px}
   .supin{padding-top:24px}
 }
 #supLinkActs{grid-template-columns:1fr}

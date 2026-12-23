@@ -50,6 +50,7 @@ export function createPay(els, opts) {
 
   els.otherSign.textContent = (SIGN[cur] || cur).trim();
   els.otherHint.textContent = `${fm(MIN)} to ${fm(MAX)}`;
+  els.other.placeholder = "e.g. " + String(cur === "USD" ? 4 : Math.round(MIN * 6 / 1000) * 1000 || MIN * 6);
   els.amts.innerHTML = amounts.map(a => `<button type="button" role="radio" data-amt="${a}">${fm(a)}</button>`).join("") + `<button type="button" role="radio" data-amt="other">Other</button>`;
   const valid = () => amt >= MIN && amt <= MAX && Math.round(amt * 100) === amt * 100;
   function paint() {

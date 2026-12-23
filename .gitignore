@@ -12,3 +12,7 @@ android/.gradle/
 android/local.properties
 *.keystore
 *.jks
+
+# UI check screenshots (tools/ui-check)
+.ui-shots/
+tools/ui-check/node_modules/
