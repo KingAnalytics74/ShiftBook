@@ -704,7 +704,10 @@ import "./scene.js";
   function renderHello(sm) {
     const el = $("#helloTxt"); if (!el) return;
     const first = String(state.cfg.name || "").trim().split(/\s+/)[0];
-    el.textContent = first ? `Hello, ${first}` : "Hello";
+    // Christmas Eve to Boxing Day, and New Year's Eve and Day, get their own greeting (with the decorations switched on)
+    const td = parse(todayStr), md = td.getMonth() * 100 + td.getDate(), X = window.SBXmas && SBXmas.on();
+    const hi = X && md >= 1124 && md <= 1126 ? "Merry Christmas" : X && (md === 1131 || md === 1) ? "Happy New Year" : "Hello";
+    el.textContent = first ? `${hi}, ${first}` : hi;
     if (!state._cu && sm && sm.t && sm.t.gross > 0) { state._cu = true; countUp($("#view-" + state.view)); }
   }
   function countUp(root) {
@@ -1602,8 +1605,17 @@ import "./scene.js";
   const devGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   $("#setStart").value = ["overview", "stats"].includes(devGet("sb.start")) ? devGet("sb.start") : "last";
   $("#setStart").addEventListener("change", e => { try { if (e.target.value === "last") localStorage.removeItem("sb.start"); else localStorage.setItem("sb.start", e.target.value); } catch (e2) { } toast("Saved on this device"); });
+  // Christmas decorations (src/christmas.js): the switch only shows in the season
+  if (window.SBXmas && SBXmas.season) {
+    $("#setXmasRow").hidden = false; $("#setXmas").checked = SBXmas.on();
+    $("#setXmas").addEventListener("change", e => {
+      try { if (e.target.checked) localStorage.removeItem("sb-xmas"); else localStorage.setItem("sb-xmas", "off"); } catch (e2) { }
+      document.dispatchEvent(new CustomEvent("sb:appearance")); renderHello(); toast(e.target.checked ? "Merry Christmas!" : "Decorations off on this device");
+    });
+  }
   $("#devReset").onclick = () => {
-    try { ["sb-theme", "sb-motion", "sb.start"].forEach(k => localStorage.removeItem(k)); } catch (e) { }
+    try { ["sb-theme", "sb-motion", "sb.start", "sb-xmas"].forEach(k => localStorage.removeItem(k)); } catch (e) { }
+    $("#setXmas").checked = !!(window.SBXmas && SBXmas.season);
     $("#setStart").value = "last"; document.dispatchEvent(new CustomEvent("sb:appearance")); toast("This device's choices are back to how they were");
   };
 
