@@ -1,0 +1,7 @@
+{
+  "name": "shiftbuck-ui-check",
+  "private": true,
+  "description": "Signs in to Shiftbuck (demo mode) and screenshots every main screen, phone and laptop, light and dark",
+  "scripts": { "shots": "node shots.js" },
+  "dependencies": { "playwright-core": "1.40.0" }
+}
