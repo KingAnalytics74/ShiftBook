@@ -2,7 +2,7 @@
  * christmas.js — seasonal decorations, 1 December to 6 January only.
  *
  *   - Fairy lights: glass bulbs on a looping wire, hanging under the purple header on phones and tablets, and
- *     along the top of the page beside the sidebar on wide screens. Each bulb glows and twinkles at its own pace.
+ *     along the top of the page beside the sidebar on wide screens. Under the header they scroll with the page. Each bulb glows and twinkles at its own pace.
  *   - Snow: three layers of flakes (far, middle, near) falling behind the header, or down the whole sidebar.
  *   - A bauble swinging from the top of the pay card on Home.
  *
@@ -127,8 +127,12 @@
     const top = document.querySelector(".top"), hang = document.querySelector(".xlights"); if (!top || !hang) return null;
     const rc = top.getBoundingClientRect(), side = rc.height > innerHeight * .6 && rc.width < innerWidth * .5;
     hang.style.left = (side ? Math.round(rc.right) : 0) + "px";
-    hang.style.top = (side ? 0 : Math.max(0, Math.round(rc.bottom) - 2)) + "px";
+    // they go where the header goes: beside a sidebar or under a header that stays on screen (sticky), they stay
+    // put (position: fixed); under a header that scrolls away (phones), they're placed on the page and scroll with it
+    const stays = side || getComputedStyle(top).position === "sticky";
+    hang.style.top = (side ? 0 : Math.max(0, Math.round(rc.bottom + (stays ? 0 : scrollY)) - 2)) + "px";
     root.classList.toggle("xmas-side", side);
+    root.classList.toggle("xmas-stay", stays);
     return hang;
   }
   function draw() {

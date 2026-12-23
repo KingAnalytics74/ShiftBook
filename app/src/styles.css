@@ -1978,8 +1978,9 @@ html[data-motion="reduce"] .landchip,html[data-motion="reduce"] .hero.landing::a
 
 /* ---------- Christmas, 1 Dec – 6 Jan (src/christmas.js puts .xmas on <html>) ---------- */
 .xlights,.xsnow,.xbauble{display:none}
-.xmas .xlights{display:block;position:fixed;right:0;z-index:6;height:44px;pointer-events:none;overflow:hidden}
+.xmas .xlights{display:block;position:absolute;right:0;z-index:6;height:44px;pointer-events:none;overflow:hidden}
 .xmas .xlights svg{display:block}
+.xmas-stay .xlights{position:fixed}
 .xb{transform-box:fill-box}
 .xb .xglass{animation:xtw var(--xd,2.4s) ease-in-out var(--xo,0s) infinite alternate}
 .xb .xhalo{animation:xhalo var(--xd,2.4s) ease-in-out var(--xo,0s) infinite alternate;mix-blend-mode:screen}
