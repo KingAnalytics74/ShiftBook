@@ -2009,3 +2009,7 @@ html[data-motion="reduce"] .landchip,html[data-motion="reduce"] .hero.landing::a
 .xmas-calm .xsnow i{transform:translateY(calc(var(--xfall,220px) * var(--xstill,.5)))}
 @media (prefers-reduced-motion:reduce){.xb .xglass,.xb .xhalo,.xsnow i,.xsnow b,.xbauble{animation:none!important}}
 @media print{.xlights,.xsnow,.xbauble{display:none!important}}
+/* Your hours (Home) */
+.hourscard .hrsgrid{margin-top:4px}
+.hourscard .kpi .v small{font-size:.5em;font-weight:600;color:var(--muted);margin-left:2px}
+.hourscard .kpi .when{opacity:.8}
