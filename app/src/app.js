@@ -23,6 +23,7 @@ import { periodFor as periodForCore, daysIn } from "./core/periods.js";
 import { calc as calcCore, summarise as summariseCore, dayParts, dayView, byStart } from "./core/pay.js";
 import { REST, hasDayHrs, worked, isNight, restDay as restDayCore, restNow, BACK_ON_TRACK_DAYS, overlapOf, spanOf } from "./core/restCheck.js";
 import { parseTaxCode, deductions } from "./core/tax.js";
+import { hoursBetween, mondayOf } from "./core/hours.js";
 import { MAIN, MAX_EMPLOYERS, others as otherEmps, hasOthers, employerList, employerOf, employerId, employerName, usualRates, cleanEmployer, byEmployer, periodDeductions } from "./core/employers.js";
 import { forecast as forecastCore, shiftKind } from "./core/forecast.js";
 import { tablePDF } from "./core/pdf.js";
@@ -277,6 +278,23 @@ import "./scene.js";
   }
   $("#recent").addEventListener("click", e => { const b = e.target.closest("button[data-date]"); if (b) { openLog(b.dataset.date); show("log"); } });
 
+  // Your hours (Home): hours worked this week, last week, this pay period and this year, for the company being viewed
+  function renderHours(p) {
+    const box = $("#hrsKpis"); if (!box) return;
+    const tdy = parse(todayStr), mon = mondayOf(tdy), sh = viewShifts();
+    const H = (a, b) => hoursBetween(sh, ymd(a), ymd(b), todayStr, state.cfg);
+    const wk = H(mon, addDays(mon, 6)), lw = H(addDays(mon, -7), addDays(mon, -1)), pp = H(p.start, p.end), yr = H(new Date(tdy.getFullYear(), 0, 1), tdy);
+    const dm = d => fmt(d, { day: "numeric", month: "short" });
+    const hTxt = n => `${hrs(n)} hr${Math.abs(n - 1) < 0.05 ? "" : "s"}`;
+    const extra = h => [h.duty > h.paid + 0.05 ? `${hTxt(h.duty)} on duty` : "", h.sleepIns ? `${h.sleepIns} sleep-in${h.sleepIns === 1 ? "" : "s"}` : "", h.rosteredPaid ? `+ ${hTxt(h.rosteredPaid)} rostered` : ""].filter(Boolean).join(" · ") || (h.shifts ? `${h.shifts} shift${h.shifts === 1 ? "" : "s"}` : "No shifts yet");
+    const tiles = [
+      ["This week", wk, `${dm(mon)} – ${dm(addDays(mon, 6))}`],
+      ["Last week", lw, `${dm(addDays(mon, -7))} – ${dm(addDays(mon, -1))}`],
+      [state.offset === 0 ? "This pay period" : "This pay period shown", pp, `${dm(p.start)} – ${dm(p.end)}`],
+      [`${tdy.getFullYear()} so far`, yr, `Since 1 Jan`]
+    ];
+    box.innerHTML = tiles.map(([l, h, when]) => `<div class="kpi"><div class="eyebrow">${l}</div><div class="v">${hrs(h.paid)}<small> hrs</small></div><div class="s">${esc(extra(h))}</div><div class="s when">${when}</div></div>`).join("");
+  }
   function renderOverview(p, sm) {
     const t = sm.t;
     const grossEl = $("#gross"); state.lastGross = t.gross;
@@ -289,6 +307,7 @@ import "./scene.js";
     const eff = t.net ? t.gross / t.net : 0;
     const kp = [["Shifts", t.shifts, `${daysIn(p).length - t.shifts} days off`], ["Net hours", hrs(t.net), `${hrs(t.breaks)} hrs breaks`], ["Sleep-ins", t.sleepIns, gbp(t.sleep)], ["Effective £/hr", gbp(eff), `base ${gbp(coViewId() !== "all" ? usualRates({ employer: coViewId() }, state.cfg).rate : state.cfg.hourlyRate)}`]];
     $("#kpis").innerHTML = kp.map(([l, v, s]) => `<div class="kpi"><div class="eyebrow">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join("");
+    renderHours(p);
 
     // weekly chart: Monday to Sunday weeks, so each bar is what you've made by that Sunday. Holiday pay counts
     // too (approved holiday only, at the same estimate the timesheet uses); a rolled-up holiday has none to add.
